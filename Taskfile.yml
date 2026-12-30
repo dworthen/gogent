@@ -1,0 +1,121 @@
+version: '3'
+
+dotenv:
+  - .env.dev
+
+tasks:
+  test:
+    cmds:
+      - go test ./... -v
+
+  tidy-go:
+    cmds:
+      - go mod tidy
+
+  tidy-bun:
+    cmds:
+      - bun install
+
+  tidy:
+    deps:
+      - tidy-go
+      - tidy-bun
+
+  format-check:
+    cmds:
+      - goimports -e -l .
+
+  format-fix:
+    cmds:
+      - goimports -w .
+
+  lint-check:
+    cmds:
+      - golangci-lint run
+
+  fix:
+    deps:
+      - format-fix
+
+  check:
+    cmds:
+      - task: format-check
+      - task: lint-check
+
+  changelog-check:
+    cmds:
+      - bun run changelog check
+
+  changelog-add:
+    cmds:
+      - bun run changelog add {{.CLI_ARGS}}
+
+  changelog-apply:
+    cmds:
+      - bun run changelog apply
+
+  bundle-copilot:
+    dir: 'agent'
+    requires:
+      vars:
+        - PLATFORM
+    cmds:
+      - go tool bundler --platform {{.PLATFORM}}
+
+  clean-copilot-bundle:
+    dir: 'agent'
+    cmds:
+      - rm zcopilot*
+
+  build-linux-x64:
+    cmds:
+      - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o bin/linux-x64/gogent ./cmd/cli/main.go
+
+  build-linux-arm64:
+    cmds:
+      - CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o bin/linux-arm64/gogent ./cmd/cli/main.go
+
+  build-darwin-x64:
+    cmds:
+      - CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -o bin/darwin-x64/gogent ./cmd/cli/main.go
+
+  build-darwin-arm64:
+    cmds:
+      - CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o bin/darwin-arm64/gogent ./cmd/cli/main.go
+
+  build:
+    cmds:
+      - task: clean-copilot-bundle
+      - task: bundle-copilot
+        vars:
+          PLATFORM: linux/amd64
+      - task: build-linux-x64
+      - task: clean-copilot-bundle
+      - task: bundle-copilot
+        vars:
+          PLATFORM: linux/arm64
+      - task: build-linux-arm64
+      - task: clean-copilot-bundle
+      - task: bundle-copilot
+        vars:
+          PLATFORM: darwin/amd64
+      - task: build-darwin-x64
+      - task: clean-copilot-bundle
+      - task: bundle-copilot
+        vars:
+          PLATFORM: darwin/arm64
+      - task: build-darwin-arm64
+      - task: clean-copilot-bundle
+
+  pack:
+    cmds:
+      - bun run bin-upload pack
+
+  publish:
+    cmds:
+      - bun run bin-upload publish
+
+  run:
+    cmds:
+      - task: build-linux-x64
+      - ./bin/linux-x64/gogent {{.CLI_ARGS}}

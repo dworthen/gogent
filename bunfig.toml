@@ -1,0 +1,19 @@
+[run]
+bun = true
+shell = "bun"
+
+[serve.static]
+env = "BUN_PUBLIC_*"
+
+[fmt]
+semi = false
+singleQuote = true
+ignorePatterns = ["**/*.md", "internal/server/static/**/*"]
+
+[lint]
+typeAware = true                                 # also run the rules that need types
+ignorePatterns = ["internal/server/static/**/*"]
+
+[lint.rules]
+# "no-console" = "warn"
+# "eqeqeq" = ["error", "smart"]

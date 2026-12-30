@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CLI reference — gogent</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <nav class="topnav" aria-label="Main">
+      <a class="brand" href="index.html"><code>gogent</code></a>
+      <a href="index.html">Overview</a>
+      <a href="getting-started.html">Getting started</a>
+      <a class="current" href="cli.html" aria-current="page">CLI</a>
+      <a href="concepts.html">Concepts</a>
+      <a href="library.html">Library</a>
+    </nav>
+
+    <div class="layout">
+      <aside class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ul>
+          <li><a href="#synopsis">Synopsis</a></li>
+          <li>
+            <a href="#root">gogent [task]</a>
+            <ul>
+              <li><a href="#modes">Modes</a></li>
+              <li><a href="#root-flags">Flags</a></li>
+              <li><a href="#interactive">Interactive commands</a></li>
+              <li><a href="#model-selection">Model selection</a></li>
+              <li><a href="#output">Output</a></li>
+            </ul>
+          </li>
+          <li><a href="#models">models</a></li>
+          <li><a href="#sessions">sessions</a></li>
+          <li><a href="#skills">skills</a></li>
+          <li><a href="#workflows">workflows</a></li>
+          <li><a href="#upgrade">upgrade</a></li>
+          <li><a href="#environment">Environment</a></li>
+          <li><a href="#exit">Errors &amp; exit</a></li>
+        </ul>
+      </aside>
+      <main>
+        <h1>CLI reference</h1>
+
+        <h2 id="synopsis">Synopsis</h2>
+        <pre><code>gogent [task] [...options]
+gogent &lt;command&gt;
+
+Commands:
+  upgrade      Upgrade the application.
+  models       Model related commands.
+  sessions     Session related commands.
+  skills       Skills related commands.
+  workflows    Workflows related commands.</code></pre>
+        <p>
+          Every command accepts <code>--help</code>/<code>-h</code> and
+          <code>--version</code>/<code>-v</code>. Flags have a long form
+          (<code>--working-directory</code>), and most also have a short form
+          (<code>-w</code>).
+        </p>
+
+        <h2 id="root"><code>gogent [task]</code></h2>
+        <p>
+          Runs the agent in the working directory. The optional
+          <code>task</code> argument is one string, so quote it.
+        </p>
+
+        <h3 id="modes">Modes</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Mode</th>
+              <th>How</th>
+              <th>Behaviour</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Interactive</strong></td>
+              <td><code>gogent</code></td>
+              <td>
+                Prints the session's earlier chat history, then shows a
+                <code>&gt;</code> prompt. Model text streams live; tool calls
+                and their (truncated) output are printed. Messages you type
+                while the agent is working are queued and reach the model at the
+                start of its next turn. An empty line or end of input
+                (<kbd>Ctrl</kbd>+<kbd>D</kbd>) ends the session once queued work
+                finishes.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>One-shot</strong></td>
+              <td><code>gogent "task"</code></td>
+              <td>
+                Sends the task, lets the agent run until it answers without
+                calling a tool, prints only the final answer, then prints
+                <code>[harness] session id: &lt;id&gt;</code> and exits. Nothing
+                streams in this mode.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          <kbd>Ctrl</kbd>+<kbd>C</kbd> (SIGINT) or SIGTERM cancels in either
+          mode. A running shell command and its whole process group are killed,
+          the transcript is saved in a consistent state, and gogent exits.
+        </p>
+
+        <h3 id="root-flags">Flags</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Flag</th>
+              <th>Default</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>--session</code>, <code>-s</code></td>
+              <td>random 16-char hex</td>
+              <td>
+                Session ID to use or resume. If a session with this ID exists,
+                its transcript is loaded and the conversation continues.
+              </td>
+            </tr>
+            <tr>
+              <td><code>--working-directory</code>, <code>-w</code></td>
+              <td><code>.</code></td>
+              <td>
+                Directory the agent works in. Shell commands run here, and it
+                decides which project instructions, workflows and skills are
+                found.
+              </td>
+            </tr>
+            <tr>
+              <td><code>--model</code>, <code>-m</code></td>
+              <td>session / default model</td>
+              <td>
+                Model ID to use. Saved for the session. See
+                <a href="#model-selection">Model selection</a>.
+              </td>
+            </tr>
+            <tr>
+              <td><code>--effort</code>, <code>-e</code></td>
+              <td>(empty)</td>
+              <td>
+                Reasoning effort to use with <code>--model</code> (for example
+                <code>low</code>, <code>medium</code>, <code>high</code>; see
+                <code>models list</code>). Only used together with
+                <code>-m</code>.
+              </td>
+            </tr>
+            <tr>
+              <td><code>--workflow</code>, <code>-f</code></td>
+              <td><code>default</code></td>
+              <td>
+                Name of the
+                <a href="concepts.html#workflows">workflow</a> (system prompt)
+                to use.
+              </td>
+            </tr>
+            <tr>
+              <td><code>--delete</code>, <code>-d</code></td>
+              <td><code>false</code></td>
+              <td>
+                Throwaway run: chat history is not loaded or saved, and the
+                session folder is deleted when the run ends.
+              </td>
+            </tr>
+            <tr>
+              <td><code>--context-window</code></td>
+              <td><code>200000</code></td>
+              <td>
+                The model's context window size in tokens. Only used for
+                display: the meter line shows
+                <code>context N / WINDOW tokens</code> (by default
+                <code>/ 200,000</code>). Pass <code>0</code> to hide the
+                window.
+              </td>
+            </tr>
+            <tr>
+              <td><code>--instructions-max-chars</code></td>
+              <td><code>0</code> (no limit)</td>
+              <td>
+                The longest any one <code>AGENTS.md</code>/<code
+                  >CLAUDE.md</code
+                >
+                file can be when added to the context. Longer files are cut off,
+                with a pointer to the full file.
+              </td>
+            </tr>
+            <tr>
+              <td><code>--bash-timeout-seconds</code>, <code>-t</code></td>
+              <td><code>120</code></td>
+              <td>
+                Default timeout for shell commands, in seconds (1–86400). The
+                model can override it for each command.
+              </td>
+            </tr>
+            <tr>
+              <td><code>--max-turns</code></td>
+              <td><code>0</code> (no limit)</td>
+              <td>
+                Most model turns allowed for one request before gogent stops
+                with <code>max turns exceeded</code>.
+              </td>
+            </tr>
+            <tr>
+              <td><code>--tool-output-max-chars</code></td>
+              <td><code>0</code> (no limit)</td>
+              <td>
+                Most characters of a command's output sent to the model. Longer
+                output is cut in the middle and points to the full output file.
+              </td>
+            </tr>
+            <tr>
+              <td><code>--github-token</code>, <code>-g</code></td>
+              <td><code>$GOGENT_GITHUB_TOKEN</code></td>
+              <td>GitHub token used to authenticate with Copilot.</td>
+            </tr>
+            <tr>
+              <td><code>--help</code>, <code>-h</code></td>
+              <td></td>
+              <td>Show help.</td>
+            </tr>
+            <tr>
+              <td><code>--version</code>, <code>-v</code></td>
+              <td></td>
+              <td>Show version.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 id="interactive">Interactive commands</h3>
+        <p>At the <code>&gt;</code> prompt:</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Input</th>
+              <th>Effect</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>/skills</code></td>
+              <td>
+                List the skills found, each with a shortened description.
+                Nothing is sent to the model.
+              </td>
+            </tr>
+            <tr>
+              <td><code>/skills &lt;name&gt;</code></td>
+              <td>Show a skill's full description.</td>
+            </tr>
+            <tr>
+              <td><code>/&lt;skill-name&gt; [text]</code></td>
+              <td>
+                Run a skill: the message becomes
+                <em
+                  >"Use the `name` skill: read &lt;path&gt; first and follow
+                  it."</em
+                >
+                followed by your text. This works even for skills hidden from
+                the model (<code>disable-model-invocation</code>). Skill names
+                are case-insensitive.
+              </td>
+            </tr>
+            <tr>
+              <td>empty line</td>
+              <td>
+                Stop reading input. Queued work finishes, then gogent exits.
+              </td>
+            </tr>
+            <tr>
+              <td>anything else</td>
+              <td>
+                Sent to the agent as a message. If it's busy, the message joins
+                its next turn.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          The <code>/&lt;skill-name&gt;</code> form also works in the one-shot
+          task argument, for example
+          <code>gogent "/create-skill a skill for writing changelogs"</code>.
+        </p>
+
+        <h3 id="model-selection">Model selection</h3>
+        <p>The model and effort for a run are chosen in this order:</p>
+        <ol>
+          <li>
+            <code>-m</code> (and <code>-e</code>) on the command line. This is
+            saved as the session's model
+            (<code>sessions/&lt;id&gt;/llm_config.json</code>).
+          </li>
+          <li>The model saved for the session, if you're resuming one.</li>
+          <li>
+            The global default from
+            <code>gogent models set-default</code>
+            (<code>~/.gogent/llm_config.json</code>). It's then saved for the
+            session too.
+          </li>
+        </ol>
+        <p>
+          If none of these is set, gogent exits and asks you to pass
+          <code>-m</code> or run <code>models set-default</code>.
+        </p>
+
+        <h3 id="output">Output</h3>
+        <p>
+          After each request, gogent prints a meter line (also added to the
+          transcript after every turn so the model can see it):
+        </p>
+        <pre><code>[harness] 7 total turns | 3 turns for this request | context 18,240 / 200,000 tokens | total in 92,113 (cached 61,002) out 2,410 | 0.6 min elapsed</code></pre>
+        <p>
+          Errors are printed as <code>[error]…</code>. In interactive mode the
+          prompt comes back, so you can keep going.
+        </p>
+
+        <h2 id="models"><code>gogent models</code></h2>
+        <h3 id="models-list"><code>models list</code></h3>
+        <p>
+          Lists the models available to your Copilot account as JSON. Only
+          models that support a reasoning effort are listed: models with no
+          <code>supportedReasoningEfforts</code> or no
+          <code>defaultReasoningEffort</code> are left out. Accepts
+          <code>--github-token</code>/<code>-g</code>.
+        </p>
+        <pre><code>$ gogent models list
+[
+  {
+    "id": "…",
+    "name": "…",
+    "defaultReasoningEffort": "medium",
+    "supportedReasoningEfforts": ["low", "medium", "high"]
+  }
+]</code></pre>
+        <h3 id="models-set-default"><code>models set-default</code></h3>
+        <p>
+          Saves the default model to
+          <code>$GOGENT_DIRECTORY/llm_config.json</code>.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Flag</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>--model</code>, <code>-m</code> (required)</td>
+              <td>Model ID to set as default.</td>
+            </tr>
+            <tr>
+              <td><code>--effort</code>, <code>-e</code> (required)</td>
+              <td>Reasoning effort for the model.</td>
+            </tr>
+            <tr>
+              <td><code>--github-token</code>, <code>-g</code></td>
+              <td>
+                GitHub token. Defaults to <code>$GOGENT_GITHUB_TOKEN</code>.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="note">
+          <p>
+            Like the root command, the <code>models</code>,
+            <code>sessions</code>, <code>skills</code> and
+            <code>workflows</code> subcommands start the
+            Copilot runtime and accept
+            <code>--github-token</code>/<code>-g</code>, which defaults to
+            <code>$GOGENT_GITHUB_TOKEN</code>. The exception is
+            <code>sessions chat-history</code>, which only reads a file.
+          </p>
+        </div>
+
+        <h2 id="sessions"><code>gogent sessions</code></h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Command</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>sessions list</code></td>
+              <td>
+                Lists session IDs as JSON: <code>{"sessions": ["…", …]}</code>.
+              </td>
+            </tr>
+            <tr>
+              <td><code>sessions transcript &lt;session-id&gt;</code></td>
+              <td>
+                Prints the session's <code>transcript.json</code> (what the
+                model sees).
+              </td>
+            </tr>
+            <tr>
+              <td><code>sessions chat-history &lt;session-id&gt;</code></td>
+              <td>
+                Prints the human-readable chat history as JSON (user, assistant,
+                tool, meter and error entries with timestamps).
+              </td>
+            </tr>
+            <tr>
+              <td><code>sessions delete &lt;session-id&gt;</code></td>
+              <td>
+                Deletes the session's folder, including the transcript, meter,
+                logs and saved command output.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          <code>list</code>, <code>transcript</code> and
+          <code>delete</code> accept <code>--github-token</code>/<code>-g</code>
+          (default <code>$GOGENT_GITHUB_TOKEN</code>).
+        </p>
+
+        <h2 id="skills"><code>gogent skills</code></h2>
+        <h3 id="skills-list"><code>skills list</code></h3>
+        <p>
+          Lists every skill found for a working directory as JSON
+          (<code>name</code>, <code>description</code>, <code>path</code>,
+          <code>model_invocation</code>).
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Flag</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>--working-directory</code>, <code>-w</code></td>
+              <td>Directory to look for project skills in.</td>
+            </tr>
+            <tr>
+              <td><code>--github-token</code>, <code>-g</code></td>
+              <td>
+                GitHub token. Defaults to <code>$GOGENT_GITHUB_TOKEN</code>.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          See <a href="concepts.html#skills">Skills</a> for where skills are
+          looked for.
+        </p>
+
+        <h2 id="workflows"><code>gogent workflows</code></h2>
+        <h3 id="workflows-list"><code>workflows list</code></h3>
+        <p>
+          Lists every workflow found for a working directory as JSON, so you can
+          see which names <code>-f</code> accepts. Each name appears once. When
+          the same name exists in more than one folder, the entry shown is the
+          one <code>-f &lt;name&gt;</code> uses (the project's version wins over
+          yours). Project workflows are listed first, then yours.
+        </p>
+        <pre><code>$ gogent workflows list
+{
+  "workflows": [
+    {
+      "name": "review",
+      "path": "/home/me/src/myapp/.gogent/workflows/review/WORKFLOW.md",
+      "description": "You are a code reviewer. …"
+    },
+    {
+      "name": "default",
+      "path": "/home/me/.gogent/workflows/default/WORKFLOW.md",
+      "description": "You are a coding agent. …"
+    },
+    {
+      "name": "minimal",
+      "path": "/home/me/.gogent/workflows/minimal/WORKFLOW.md",
+      "description": "You are a coding agent. …"
+    }
+  ]
+}</code></pre>
+        <table>
+          <thead>
+            <tr>
+              <th>Field</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>name</code></td>
+              <td>Workflow name: the folder name, as passed to <code>-f</code>.</td>
+            </tr>
+            <tr>
+              <td><code>path</code></td>
+              <td>Absolute path to the <code>WORKFLOW.md</code> that is used.</td>
+            </tr>
+            <tr>
+              <td><code>description</code></td>
+              <td>
+                The full contents of <code>WORKFLOW.md</code>, before
+                placeholders such as <code>{transcript_path}</code> are filled
+                in.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <table>
+          <thead>
+            <tr>
+              <th>Flag</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>--working-directory</code>, <code>-w</code></td>
+              <td>Directory to look for project workflows in. Default <code>.</code>.</td>
+            </tr>
+            <tr>
+              <td><code>--github-token</code>, <code>-g</code></td>
+              <td>
+                GitHub token. Defaults to <code>$GOGENT_GITHUB_TOKEN</code>.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          See <a href="concepts.html#workflows">Workflows</a> for where
+          workflows are looked for.
+        </p>
+
+        <h2 id="upgrade"><code>gogent upgrade</code></h2>
+        <p>
+          Downloads the latest GitHub release and installs it in place of the
+          current binary.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Flag</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>--check</code>, <code>-c</code></td>
+              <td>Only report whether a newer version is available.</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          If <code>GITHUB_TOKEN</code> is set, it's used for the GitHub API
+          request, which helps avoid rate limits.
+        </p>
+
+        <h2 id="environment">Environment</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Variable</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>GOGENT_DIRECTORY</code></td>
+              <td>
+                gogent's home/data folder. Default <code>~/.gogent</code>. Holds
+                sessions, the default model, the user's workflows and skills,
+                and the user's <code>AGENTS.md</code>. See
+                <a href="concepts.html#home">Data folder</a>.
+              </td>
+            </tr>
+            <tr>
+              <td><code>GOGENT_GITHUB_TOKEN</code></td>
+              <td>
+                Default for <code>--github-token</code> on
+                <code>gogent</code> and its subcommands.
+              </td>
+            </tr>
+            <tr>
+              <td><code>GITHUB_TOKEN</code></td>
+              <td>
+                Optional; only used by <code>upgrade</code> for GitHub API
+                requests.
+              </td>
+            </tr>
+            <tr>
+              <td><code>SHELL</code></td>
+              <td>
+                Shell used to run the model's commands (<code>$SHELL -lc</code
+                >). Falls back to <code>bash</code>. The tool given to the model
+                is named after it.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          <strong><code>.env</code> files.</strong> On startup, gogent loads
+          variables from <code>./.env</code> (the directory you run it from) and
+          from <code>$GOGENT_DIRECTORY/.env</code>.
+        </p>
+        <p>
+          Inside each shell command the model runs,
+          <code>GOGENT_SESSION</code> is set to the session's folder.
+        </p>
+
+        <h2 id="exit">Errors &amp; exit</h2>
+        <ul>
+          <li>
+            <code>not signed in with GitHub Copilot</code>: there's no token, or
+            it's invalid. See
+            <a href="getting-started.html#authenticate">Authenticate</a>.
+          </li>
+          <li>
+            <code>No LLM config set and no default available…</code>: pass
+            <code>-m</code> or run <code>models set-default</code>.
+          </li>
+          <li>
+            <code>max turns exceeded: N</code>: the
+            <code>--max-turns</code> limit was hit. The request stops; the
+            session can be resumed.
+          </li>
+          <li>
+            <code>response refused</code>: the model refused. The transcript is
+            saved.
+          </li>
+        </ul>
+      </main>
+    </div>
+
+    <footer>
+      gogent documentation · <a href="index.html">Overview</a> ·
+      <a href="getting-started.html">Getting started</a> ·
+      <a href="cli.html">CLI</a> · <a href="concepts.html">Concepts</a> ·
+      <a href="library.html">Library</a>
+    </footer>
+  </body>
+</html>

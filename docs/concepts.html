@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Concepts — gogent</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <nav class="topnav" aria-label="Main">
+      <a class="brand" href="index.html"><code>gogent</code></a>
+      <a href="index.html">Overview</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="cli.html">CLI</a>
+      <a class="current" href="concepts.html" aria-current="page">Concepts</a>
+      <a href="library.html">Library</a>
+    </nav>
+
+    <div class="layout">
+      <aside class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ul>
+          <li><a href="#loop">The agent loop</a></li>
+          <li><a href="#home">Data folder</a></li>
+          <li><a href="#sessions">Sessions</a></li>
+          <li><a href="#transcript">The transcript</a></li>
+          <li><a href="#context-block">Context block</a></li>
+          <li><a href="#workflows">Workflows</a></li>
+          <li><a href="#skills">Skills</a></li>
+          <li><a href="#builtins">Built-in workflows &amp; skills</a></li>
+          <li><a href="#instructions">Project instructions</a></li>
+          <li><a href="#shell-tool">The shell tool</a></li>
+          <li><a href="#meter">The meter</a></li>
+        </ul>
+      </aside>
+      <main>
+        <h1>Concepts</h1>
+
+        <h2 id="loop">The agent loop</h2>
+        <p>For each message you send, gogent runs these turns:</p>
+        <ol>
+          <li>
+            <strong>Pick up edits.</strong> If <code>transcript.json</code> was
+            changed by someone other than gogent, the edited version is loaded.
+          </li>
+          <li>
+            <strong>Add messages.</strong> Your message, plus any you sent while
+            the agent was busy, is added as a <code>user</code> item.
+          </li>
+          <li>
+            <strong>Call the model</strong> with the workflow's system prompt,
+            the shell tool and the whole transcript.
+          </li>
+          <li>
+            <strong>Run tool calls.</strong> Each shell command the model asks
+            for is run by gogent, not by Copilot, and its result is added as a
+            <code>tool</code> item.
+          </li>
+          <li>
+            <strong>Append the meter line</strong> as a <code>user</code> item
+            and save the transcript.
+          </li>
+          <li>
+            If the model called tools (or its output was cut off), go back to
+            step 1. Otherwise its text is the reply, and the loop waits for your
+            next message.
+          </li>
+        </ol>
+        <p>
+          The loop also stops on an error, a refusal, cancellation, or when
+          <code>--max-turns</code> is reached.
+        </p>
+
+        <h2 id="home">Data folder</h2>
+        <p>
+          All state lives under <code>$GOGENT_DIRECTORY</code> (default
+          <code>~/.gogent</code>):
+        </p>
+        <pre><code>~/.gogent/
+├── .env                       # optional; loaded at startup
+├── AGENTS.md                  # optional; your instructions for every session
+├── llm_config.json            # default model (models set-default)
+├── copilot-sdk/               # bundled Copilot runtime data
+├── workflows/                 # your workflows; the built-ins are installed here
+│   ├── default/WORKFLOW.md
+│   └── minimal/WORKFLOW.md
+├── skills/                    # your skills; the built-ins are installed here
+│   ├── create-skill/SKILL.md (+ references/)
+│   └── create-workflow/SKILL.md (+ assets/, scripts/)
+└── sessions/
+    └── &lt;session-id&gt;/
+        ├── transcript.json        # what the model sees (editable)
+        ├── llm_config.json        # model + effort for this session
+        ├── meter.json             # token / turn counters
+        ├── .state/transcript.last_good.json
+        └── log/
+            ├── chat_history.json  # human-readable history (CLI)
+            └── outputs/t&lt;turn&gt;_&lt;n&gt;.txt   # full output of each command</code></pre>
+        <p>
+          The <a href="#builtins">built-in workflows and skills</a> are copied
+          into your data folder whenever an agent is created (by any
+          <code>gogent</code> command that starts one). Missing files are added,
+          so a new built-in shows up after you upgrade. Files that already exist
+          are never overwritten, so you can edit them. Delete a file to get the
+          built-in version back.
+        </p>
+
+        <h2 id="sessions">Sessions</h2>
+        <p>
+          A session is one folder under <code>sessions/</code>, named by its ID.
+          If <code>transcript.json</code> already has items when gogent starts,
+          it's an <em>existing</em> session: the conversation continues, and the
+          <a href="#context-block">context block</a> isn't sent again. Use
+          <code>gogent -s &lt;id&gt;</code> to resume one, and
+          <code>gogent sessions …</code> to list, inspect or delete them.
+        </p>
+
+        <h2 id="transcript">The transcript</h2>
+        <p>
+          <code>transcript.json</code> is the model's memory. It's an object
+          with an <code>items</code> list in Chat Completions format:
+        </p>
+        <pre><code>{
+  "items": [
+    { "role": "user", "content": "&lt;context&gt;…&lt;/context&gt;\n\nfix the build" },
+    { "role": "assistant", "content": "", "tool_calls": [
+      { "id": "call_1", "type": "function",
+        "function": { "name": "bash", "arguments": "{\"command\":\"go build ./...\",\"description\":\"build\"}" } }
+    ]},
+    { "role": "tool", "tool_call_id": "call_1", "content": "[exit 0, 1.2s]" },
+    { "role": "user", "content": "[harness] 1 total turns | …" }
+  ]
+}</code></pre>
+        <p>
+          The file is meant to be edited. The default workflow tells the model
+          where the file is (through <code>{transcript_path}</code>) and invites
+          it to cut, summarise or reorganise its own context with shell
+          commands. You can edit it too. Before each turn, and after tool calls,
+          gogent checks whether the file changed:
+        </p>
+        <ul>
+          <li>
+            If it's valid, the edited items are used. Anything added during the
+            current turn is put after them, and a note such as
+            <code
+              >[harness] loaded your edited transcript.json (40 -&gt; 12
+              items).</code
+            >
+            is added.
+          </li>
+          <li>
+            If it isn't valid JSON or has no <code>items</code>, the edit is
+            ignored and a note explains why.
+          </li>
+          <li>
+            If the API then rejects the edited transcript (HTTP 400/422), gogent
+            goes back to the last transcript it accepted
+            (<code>.state/transcript.last_good.json</code>) and tells the model.
+          </li>
+        </ul>
+        <div class="note">
+          <p>
+            Every assistant <code>tool_calls</code> entry needs a matching
+            <code>tool</code> item, or the API rejects the transcript. Keep
+            these pairs together when editing.
+          </p>
+        </div>
+
+        <h2 id="context-block">Context block</h2>
+        <p>
+          The first message of a new session starts with a
+          <code>&lt;context&gt;</code> block. It's part of the transcript, not
+          the system prompt, so the model can see it and edit it away like
+          anything else. It contains:
+        </p>
+        <ul>
+          <li>
+            <code>&lt;environment&gt;</code>: cwd, OS/arch, shell, the default
+            command timeout, today's date and, inside a Git repository, its
+            root.
+          </li>
+          <li>
+            <code>&lt;user_instructions&gt;</code> and
+            <code>&lt;project_instructions&gt;</code>: see
+            <a href="#instructions">Project instructions</a>.
+          </li>
+          <li>
+            <code>&lt;skills&gt;</code>: one line per skill (<code
+              >- name: description (path)</code
+            >). See <a href="#skills">Skills</a>.
+          </li>
+        </ul>
+        <p>Sections with nothing in them are left out.</p>
+
+        <h2 id="workflows">Workflows</h2>
+        <p>
+          A workflow is a system prompt stored as
+          <code>&lt;name&gt;/WORKFLOW.md</code>. Choose one with
+          <code>-f &lt;name&gt;</code> (default <code>default</code>; see
+          <a href="#builtins">built-in workflows</a>). The file
+          is used word for word as the system prompt, with these placeholders
+          filled in:
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Placeholder</th>
+              <th>Replaced with</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>{transcript_path}</code></td>
+              <td>
+                Absolute path to this session's <code>transcript.json</code>.
+              </td>
+            </tr>
+            <tr>
+              <td><code>{image_part}</code></td>
+              <td>
+                A short description of how to show the model an image: a
+                <code>user</code> item whose <code>content</code> is a list of
+                parts, such as
+                <code
+                  >[{"type":"text","text":"..."},{"type":"image_url","image_url":{"url":"file:///abs/path.png"}}]</code
+                >. The URL can be a <code>file://</code> URL, an absolute path
+                or a <code>data:image/...;base64,</code> URL. Files are read
+                when the request is sent, and the images go to Copilot as
+                attachments.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          Workflows are looked for in these folders. When the same name exists
+          in more than one, the <strong>later</strong> folder wins:
+        </p>
+        <ol>
+          <li><code>$GOGENT_DIRECTORY/workflows/</code></li>
+          <li>
+            <code>&lt;git root&gt;/.agents/workflows/</code>, then
+            <code>&lt;git root&gt;/.gogent/workflows/</code> (only when the
+            working directory is below the repository root)
+          </li>
+          <li>
+            <code>&lt;working dir&gt;/.agents/workflows/</code>, then
+            <code>&lt;working dir&gt;/.gogent/workflows/</code>
+          </li>
+        </ol>
+        <p>
+          For example, a project with
+          <code>.gogent/workflows/orchestrator/WORKFLOW.md</code> can be run
+          with <code>gogent -f orchestrator</code>.
+        </p>
+        <p>
+          Run <a href="cli.html#workflows-list"><code>gogent workflows list</code></a>
+          (with <code>-w &lt;dir&gt;</code> for another project) to see every
+          workflow name that is found, and the path of the file each one uses.
+        </p>
+
+        <h2 id="skills">Skills</h2>
+        <p>
+          A skill is a folder with a <code>SKILL.md</code> file that the model
+          reads when a task matches. Only the name, description and path go into
+          the context block. The model reads the file itself when it needs it.
+        </p>
+        <pre><code>---
+name: changelog
+description: Write a changelog entry for the current change. Use when asked to add or update a changelog.
+disable-model-invocation: false
+---
+# Steps
+…</code></pre>
+        <table>
+          <thead>
+            <tr>
+              <th>Front matter</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>name</code></td>
+              <td>Skill name. Defaults to the folder name.</td>
+            </tr>
+            <tr>
+              <td><code>description</code></td>
+              <td>
+                When to use it. Whitespace is collapsed and the text is cut at
+                1024 characters.
+              </td>
+            </tr>
+            <tr>
+              <td><code>disable-model-invocation</code></td>
+              <td>
+                <code>true</code>/<code>yes</code>/<code>1</code> keeps the
+                skill out of the model's list. You can still run it yourself
+                with <code>/name</code>.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          Skills are looked for in the same folders as workflows, with
+          <code>skills</code> in place of <code>workflows</code>:
+          <code>$GOGENT_DIRECTORY/skills/</code>, then
+          <code>.agents/skills/</code> and <code>.gogent/skills/</code> at the
+          Git root and in the working directory. Each skill name appears once. A
+          later folder (the project) replaces an earlier one (yours) but keeps
+          its place in the list.
+        </p>
+        <p>
+          Start a skill yourself by beginning a message with <code>/name</code>,
+          for example <code>/changelog fixed the parser crash</code>.
+        </p>
+
+        <h2 id="builtins">Built-in workflows &amp; skills</h2>
+        <p>
+          gogent ships with these, installed into
+          <code>$GOGENT_DIRECTORY/workflows/</code> and
+          <code>$GOGENT_DIRECTORY/skills/</code> (see
+          <a href="#home">Data folder</a>). A project workflow or skill with
+          the same name takes their place.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Kind</th>
+              <th>What it does</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>default</code></td>
+              <td>workflow</td>
+              <td>
+                The default system prompt. It leaves the approach to the
+                model, tells it where its editable transcript is and how to
+                view images, and asks it to finish with a reply that has no
+                tool call.
+              </td>
+            </tr>
+            <tr>
+              <td><code>minimal</code></td>
+              <td>workflow</td>
+              <td>
+                A structured plan &rarr; implement &rarr; review &rarr; report
+                loop. The agent researches the code, asks clarifying questions,
+                presents a plan of small, verifiable tasks and waits for your
+                approval before implementing, and never runs git commands. Use
+                it with <code>gogent -f minimal</code>.
+              </td>
+            </tr>
+            <tr>
+              <td><code>create-skill</code></td>
+              <td>skill</td>
+              <td>
+                Creates a new skill folder (<code>SKILL.md</code> plus optional
+                <code>scripts/</code>, <code>references/</code> and
+                <code>assets/</code>) following the
+                <a href="https://agentskills.io">agentskills.io</a>
+                specification. Run it with
+                <code>/create-skill &lt;what the skill should do&gt;</code>.
+              </td>
+            </tr>
+            <tr>
+              <td><code>create-workflow</code></td>
+              <td>skill</td>
+              <td>
+                Creates a new workflow at
+                <code>.gogent/workflows/&lt;name&gt;/WORKFLOW.md</code> in the
+                project from your description of what the agent should do.
+                Run it with
+                <code>/create-workflow &lt;name&gt; &lt;description&gt;</code>.
+                It assembles the file with a script, so it needs
+                <a href="https://bun.sh">Bun</a> installed.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="instructions">Project instructions</h2>
+        <ul>
+          <li>
+            <strong>Yours:</strong>
+            <code>$GOGENT_DIRECTORY/AGENTS.md</code> goes in
+            <code>&lt;user_instructions&gt;</code> in every session.
+          </li>
+          <li>
+            <strong>Project:</strong> starting at the Git root and going down to
+            the working directory, the first of <code>AGENTS.md</code> or
+            <code>CLAUDE.md</code> in each folder goes in
+            <code>&lt;project_instructions&gt;</code>, outermost first, so more
+            specific instructions come last. Outside a repository, only the
+            working directory is checked.
+          </li>
+        </ul>
+        <p>
+          Each file is included whole, with its path. Use
+          <code>--instructions-max-chars</code> to set a maximum length.
+        </p>
+
+        <h2 id="shell-tool">The shell tool</h2>
+        <p>
+          The model has exactly one tool, named after <code>$SHELL</code> (for
+          example <code>bash</code> or <code>zsh</code>). Its arguments are:
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Argument</th>
+              <th>Required</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>command</code></td>
+              <td>yes</td>
+              <td>
+                Run as <code>$SHELL -lc "&lt;command&gt;"</code> in the working
+                directory.
+              </td>
+            </tr>
+            <tr>
+              <td><code>description</code></td>
+              <td>yes</td>
+              <td>A short note for the person watching. Never acted on.</td>
+            </tr>
+            <tr>
+              <td><code>timeout_s</code></td>
+              <td>no</td>
+              <td>Overrides <code>--bash-timeout-seconds</code> (1–86400).</td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li>
+            Commands run in their own process group with stdin set to
+            <code>/dev/null</code>. A timeout or <kbd>Ctrl</kbd>+<kbd>C</kbd>
+            kills the whole group.
+          </li>
+          <li>
+            stdout and stderr together are written to
+            <code>log/outputs/t&lt;turn&gt;_&lt;n&gt;.txt</code>.
+          </li>
+          <li>
+            The result sent to the model is that output, cut in the middle to
+            <code>--tool-output-max-chars</code> if set, with a pointer to the
+            full file. It ends with <code>[exit CODE, SECONDSs]</code> or
+            <code>[killed after Ns timeout]</code>.
+          </li>
+          <li>
+            <code>GOGENT_SESSION</code> is set to the session folder in the
+            command's environment.
+          </li>
+        </ul>
+        <div class="warn">
+          <p>
+            Commands are <strong>not sandboxed</strong> and are not confirmed
+            before they run. They have the same permissions as the user running
+            gogent. Run it only in folders and on machines where that's
+            acceptable.
+          </p>
+        </div>
+
+        <h2 id="meter">The meter</h2>
+        <p>
+          After every turn, gogent adds a status line to the transcript so the
+          model can see its own usage. In the CLI the line is also printed at
+          the end of each request:
+        </p>
+        <pre><code>[harness] &lt;total turns&gt; total turns | &lt;turns&gt; turns for this request | context &lt;tokens&gt;[ / &lt;window&gt;] tokens | total in &lt;in&gt; (cached &lt;cached&gt;) out &lt;out&gt; | &lt;minutes&gt; min elapsed</code></pre>
+        <p>
+          Counters are kept in <code>meter.json</code> and carry over when a
+          session is resumed. Copilot bills in premium requests, so no cost is
+          shown.
+        </p>
+      </main>
+    </div>
+
+    <footer>
+      gogent documentation · <a href="index.html">Overview</a> ·
+      <a href="getting-started.html">Getting started</a> ·
+      <a href="cli.html">CLI</a> · <a href="concepts.html">Concepts</a> ·
+      <a href="library.html">Library</a>
+    </footer>
+  </body>
+</html>

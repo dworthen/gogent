@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Getting started — gogent</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <nav class="topnav" aria-label="Main">
+      <a class="brand" href="index.html"><code>gogent</code></a>
+      <a href="index.html">Overview</a>
+      <a class="current" href="getting-started.html" aria-current="page"
+        >Getting started</a
+      >
+      <a href="cli.html">CLI</a>
+      <a href="concepts.html">Concepts</a>
+      <a href="library.html">Library</a>
+    </nav>
+
+    <div class="layout">
+      <aside class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ul>
+          <li>
+            <a href="#install">Install</a>
+            <ul>
+              <li><a href="#install-script">Install script</a></li>
+              <li><a href="#install-manual">Manual install</a></li>
+            </ul>
+          </li>
+          <li><a href="#authenticate">Authenticate</a></li>
+          <li><a href="#choose-a-model">Choose a model</a></li>
+          <li>
+            <a href="#first-run">First run</a>
+            <ul>
+              <li><a href="#interactive">Interactive</a></li>
+              <li><a href="#one-shot">One-shot task</a></li>
+              <li><a href="#resume">Resume a session</a></li>
+            </ul>
+          </li>
+          <li><a href="#upgrade">Upgrade</a></li>
+          <li><a href="#next">Next steps</a></li>
+        </ul>
+      </aside>
+      <main>
+        <h1>Getting started</h1>
+
+        <h2 id="install">Install</h2>
+        <p>
+          gogent runs on <strong>Linux and macOS</strong>. Prebuilt binaries are
+          published on
+          <a href="https://github.com/dworthen/gogent/releases">GitHub Releases</a>
+          for these platforms:
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>OS</th>
+              <th>Architecture</th>
+              <th>Archive</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Linux</td>
+              <td>amd64 (x64)</td>
+              <td><code>linux-x64.tar.gz</code></td>
+            </tr>
+            <tr>
+              <td>Linux</td>
+              <td>arm64</td>
+              <td><code>linux-arm64.tar.gz</code></td>
+            </tr>
+            <tr>
+              <td>macOS</td>
+              <td>amd64 (x64)</td>
+              <td><code>darwin-x64.tar.gz</code></td>
+            </tr>
+            <tr>
+              <td>macOS</td>
+              <td>arm64 (Apple silicon)</td>
+              <td><code>darwin-arm64.tar.gz</code></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 id="install-script">Install script (Linux and macOS)</h3>
+        <p>
+          The install script detects your OS and architecture, downloads the
+          matching archive from the latest release and installs
+          <code>gogent</code>:
+        </p>
+        <pre><code>curl -fsSL https://raw.githubusercontent.com/dworthen/gogent/main/scripts/install.sh | bash</code></pre>
+        <p>
+          By default the binary goes to <code>~/.gogent/bin/gogent</code>. If
+          that folder isn't on your <code>PATH</code> yet, the script adds an
+          <code>export PATH=…</code> line to <code>~/.zprofile</code> (zsh, the
+          macOS default), <code>~/.bashrc</code> (bash) or
+          <code>~/.profile</code> (other shells). Restart your terminal
+          afterwards. The script needs <code>curl</code> and
+          <code>tar</code>.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Option</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>--version &lt;tag&gt;</code></td>
+              <td>
+                Install a specific release, for example
+                <code>--version v0.1.0</code>. Default: the latest release.
+              </td>
+            </tr>
+            <tr>
+              <td><code>--to &lt;dir&gt;</code></td>
+              <td>
+                Install into another folder. Default:
+                <code>~/.gogent/bin</code>.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <pre><code># pass options after "bash -s --"
+curl -fsSL https://raw.githubusercontent.com/dworthen/gogent/main/scripts/install.sh | bash -s -- --version v0.1.0 --to ~/.local/bin</code></pre>
+        <p>
+          If <code>GITHUB_TOKEN</code> is set, the script uses it for GitHub API
+          requests, which helps avoid rate limits.
+        </p>
+
+        <h3 id="install-manual">Manual install</h3>
+        <p>
+          Download the archive for your platform from
+          <a href="https://github.com/dworthen/gogent/releases">GitHub Releases</a>,
+          extract it and put the <code>gogent</code> binary on your
+          <code>PATH</code>:
+        </p>
+        <pre><code># example: Linux x64 (use darwin-arm64.tar.gz on an Apple silicon Mac, etc.)
+mkdir gogent-download &amp;&amp; tar -xzf linux-x64.tar.gz -C gogent-download
+install -m 0755 "$(find gogent-download -name gogent -type f | head -n 1)" ~/.local/bin/gogent
+gogent --help</code></pre>
+
+        <h2 id="authenticate">Authenticate</h2>
+        <p>
+          gogent talks to models through GitHub Copilot, so you need a GitHub
+          account with Copilot access and a GitHub token. Give the token to
+          gogent in one of these ways:
+        </p>
+        <ul>
+          <li>
+            the <code>-g</code> / <code>--github-token</code> flag (accepted by
+            <code>gogent</code> and by the <code>models</code>,
+            <code>sessions</code>, <code>skills</code> and
+            <code>workflows</code> subcommands), or
+          </li>
+          <li>
+            the <code>GOGENT_GITHUB_TOKEN</code> environment variable, which is
+            the flag's default. You can also put it in a <code>.env</code> file
+            in the current directory or in <code>~/.gogent/.env</code> (see
+            <a href="cli.html#environment">Environment</a>).
+          </li>
+        </ul>
+        <pre><code># ~/.gogent/.env
+GOGENT_GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxx</code></pre>
+        <p>
+          The first time you run gogent, it creates <code>~/.gogent</code> and
+          installs the built-in workflows (<code>default</code> and
+          <code>minimal</code>) and skills (<code>create-skill</code> and
+          <code>create-workflow</code>) there. No other setup is needed. See
+          <a href="concepts.html#builtins">Built-in workflows and skills</a>.
+        </p>
+        <p>
+          If the Copilot runtime cannot authenticate, gogent exits with
+          <code>not signed in with GitHub Copilot</code>.
+        </p>
+
+        <h2 id="choose-a-model">Choose a model</h2>
+        <p>
+          List the models your account can use, then save a default. You can
+          override the model for any run with <code>-m</code>/<code>-e</code>.
+        </p>
+        <pre><code>gogent models list
+gogent models set-default -m &lt;model-id&gt; -e &lt;effort&gt;</code></pre>
+        <p>
+          <code>models list</code> prints JSON with each model's
+          <code>id</code>, <code>name</code>,
+          <code>defaultReasoningEffort</code> and
+          <code>supportedReasoningEfforts</code>. The default is saved to
+          <code>~/.gogent/llm_config.json</code>.
+        </p>
+
+        <h2 id="first-run">First run</h2>
+        <h3 id="interactive">Interactive</h3>
+        <p>
+          Run <code>gogent</code> without a task to start a chat in the current
+          directory:
+        </p>
+        <pre><code>$ gogent
+&gt; what does this project do?
+...thinking
+[Tool Started]: ls -la
+…
+[Tool ended]
+
+This repository is …
+
+[harness] 3 total turns | 3 turns for this request | context 12,034 / 200,000 tokens | …
+
+&gt;</code></pre>
+        <p>
+          The model's text streams as it arrives. Each shell command is shown
+          between <code>[Tool Started]</code> and <code>[Tool ended]</code>,
+          with long output cut short in the middle. Press <kbd>Enter</kbd> on an
+          empty line to finish, or <kbd>Ctrl</kbd>+<kbd>C</kbd> to cancel.
+        </p>
+
+        <h3 id="one-shot">One-shot task</h3>
+        <p>
+          Pass the task as an argument. gogent runs the agent until it finishes,
+          prints the final answer and the session ID, then exits:
+        </p>
+        <pre><code>$ gogent -w ~/src/myapp "fix the failing test in ./pkg/parser"
+…final answer…
+[harness] session id: 3f9a0c1b2d4e5f60</code></pre>
+
+        <h3 id="resume">Resume a session</h3>
+        <p>
+          Every run has a session ID. If you don't pass one, gogent picks a
+          random 16-character hex ID. Use <code>-s</code> to keep working in an
+          earlier conversation, or to name a new one:
+        </p>
+        <pre><code>gogent -s 3f9a0c1b2d4e5f60                 # continue interactively
+gogent -s 3f9a0c1b2d4e5f60 "now add docs"  # continue with a one-shot task
+gogent -s refactor-auth                    # start a session with a name you choose
+gogent sessions list                       # see all sessions</code></pre>
+
+        <h2 id="upgrade">Upgrade</h2>
+        <pre><code>gogent upgrade -c   # only check whether a newer release exists
+gogent upgrade      # download and install the latest release</code></pre>
+
+        <h2 id="next">Next steps</h2>
+        <ul>
+          <li>
+            <a href="cli.html">CLI reference</a>: every flag and subcommand.
+          </li>
+          <li>
+            <a href="concepts.html">Concepts</a>: how sessions, workflows,
+            skills and instructions fit together.
+          </li>
+          <li>
+            <a href="library.html">Library guide</a>: embed the agent in your
+            own Go program.
+          </li>
+        </ul>
+      </main>
+    </div>
+
+    <footer>
+      gogent documentation · <a href="index.html">Overview</a> ·
+      <a href="getting-started.html">Getting started</a> ·
+      <a href="cli.html">CLI</a> · <a href="concepts.html">Concepts</a> ·
+      <a href="library.html">Library</a>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Library guide — gogent</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <nav class="topnav" aria-label="Main">
+      <a class="brand" href="index.html"><code>gogent</code></a>
+      <a href="index.html">Overview</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="cli.html">CLI</a>
+      <a href="concepts.html">Concepts</a>
+      <a class="current" href="library.html" aria-current="page">Library</a>
+    </nav>
+
+    <div class="layout">
+      <aside class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ul>
+          <li><a href="#install">Install</a></li>
+          <li><a href="#quick-start">Quick start</a></li>
+          <li><a href="#lifecycle">Lifecycle &amp; concurrency</a></li>
+          <li>
+            <a href="#examples">Examples</a>
+            <ul>
+              <li><a href="#ex-chat">Multi-turn chat</a></li>
+              <li><a href="#ex-resume">Resume a session</a></li>
+              <li><a href="#ex-prompt">Custom system prompt</a></li>
+              <li><a href="#ex-model">Custom model</a></li>
+              <li><a href="#ex-inspect">Inspect without running</a></li>
+            </ul>
+          </li>
+          <li>
+            <a href="#reference">API reference</a>
+            <ul>
+              <li><a href="#ref-config">AgentConfig</a></li>
+              <li><a href="#ref-agent">Agent</a></li>
+              <li><a href="#ref-llmconfig">LLMConfig</a></li>
+              <li><a href="#ref-reply">Reply</a></li>
+              <li><a href="#ref-model">Model</a></li>
+              <li><a href="#ref-transcript">Transcript</a></li>
+              <li><a href="#ref-skill">Skill</a></li>
+              <li><a href="#ref-workflow">Workflow</a></li>
+              <li><a href="#ref-chathistory">ChatHistory</a></li>
+              <li><a href="#ref-errors">Errors</a></li>
+            </ul>
+          </li>
+        </ul>
+      </aside>
+      <main>
+        <h1>Library guide</h1>
+        <p class="lead">
+          The <code>agent</code> package contains the whole harness:
+          configuration, the run loop, the shell tool, transcripts, workflows
+          and skills, and the Copilot model backend. The CLI is a thin wrapper
+          around it.
+        </p>
+
+        <h2 id="install">Install</h2>
+        <pre><code>go get github.com/dworthen/gogent/agent</code></pre>
+        <pre><code>import "github.com/dworthen/gogent/agent"</code></pre>
+        <div class="note">
+          <p>
+            The package embeds the GitHub Copilot runtime for each platform, so
+            builds are fairly large. Shell commands use Unix process groups, so
+            Linux and macOS are the supported targets.
+          </p>
+        </div>
+
+        <h2 id="quick-start">Quick start</h2>
+        <p>A complete program that runs one task and prints the result:</p>
+        <pre><code>package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+
+	"github.com/dworthen/gogent/agent"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	// 1. Configure: where state lives and where the agent works.
+	cfg, err := agent.NewAgentConfig(
+		agent.WithAgentHomeDir("~/.gogent"),   // sessions, workflows, skills, default model
+		agent.WithWorkDir("."),                // shell commands run here
+		agent.WithSessionName("docs-demo"),    // omit for a random session id
+		agent.WithMaxTurns(50),
+	)
+	if err != nil {
+		panic(err)
+	}
+
+	// 2. Create the agent. This starts the Copilot runtime and authenticates.
+	a, err := agent.NewAgent(ctx, *cfg,
+		agent.AgentWithGitHubToken(os.Getenv("GOGENT_GITHUB_TOKEN")))
+	if err != nil {
+		panic(err) // e.g. agent.ErrNotSignedIn
+	}
+
+	// 3. Pick a model (saved to the session's llm_config.json).
+	if err := a.SetLLMConfig(&amp;agent.LLMConfig{Model: "&lt;model-id&gt;", ReasoningEffort: "medium"}); err != nil {
+		panic(err)
+	}
+
+	// 4. Callbacks. All are optional and called from Run's goroutines.
+	a.OnDelta = func(s string) { fmt.Print(s) } // streamed text
+	a.OnToolStart = func(c agent.ToolCall) {
+		if args, err := c.GetBashArgs(); err == nil {
+			fmt.Printf("\n$ %s\n", args.Command)
+		}
+	}
+	a.OnToolEnd = func(c agent.ToolCall, outFile, result string) { fmt.Println(result) }
+	a.OnReply = func(r agent.Reply) {
+		switch r.Type {
+		case "assistant":
+			fmt.Println("\nFINAL:", r.Message)
+		case "meter":
+			fmt.Println(r.Message)
+		case "error":
+			fmt.Fprintln(os.Stderr, "error:", r.Err)
+		}
+	}
+
+	// 5. Queue work, then Close so Run returns once it is done.
+	go func() {
+		a.QueueMessage("List the Go packages in this repo and summarise each in one line.")
+		a.Close()
+	}()
+
+	// 6. Run blocks until the inbox is closed and drained, or ctx is cancelled.
+	a.Run()
+}</code></pre>
+        <h2 id="lifecycle">Lifecycle &amp; concurrency</h2>
+        <ul>
+          <li>
+            <strong><code>NewAgent</code></strong> copies the built-in workflows
+            and skills into the home folder (existing files are kept), loads an
+            existing transcript for the session (if there is one), finds skills,
+            instructions and the workflow, and starts the Copilot client, unless
+            you pass your own model with <code>AgentWithLLM</code>.
+          </li>
+          <li>
+            <strong><code>Run()</code></strong> blocks. It reads the session's
+            saved model if you haven't set one, checks the configuration and
+            creates the session folders, then handles messages one request at a
+            time. Call it once per agent.
+          </li>
+          <li>
+            <strong><code>QueueMessage(msg)</code></strong> sends a message to
+            the agent's inbox, which holds 16 messages before it blocks. It's
+            safe to call from another goroutine while <code>Run</code> is
+            working. Messages sent during a request join it at the start of the
+            next turn. <code>/skill args</code> is expanded, and the first
+            message of a new session gets the context block in front of it.
+          </li>
+          <li>
+            <strong><code>Close()</code></strong> closes the inbox.
+            <code>Run</code> finishes the messages already queued, then returns.
+            Call it exactly once, and don't call
+            <code>QueueMessage</code> afterwards.
+          </li>
+          <li>
+            <strong>Cancellation:</strong> cancelling the context passed to
+            <code>NewAgent</code> stops <code>Run</code>. A running command's
+            process group is killed and an <code>error</code> reply is sent.
+          </li>
+          <li>
+            <strong>Callbacks</strong> run on gogent's goroutines.
+            <code>OnReply</code> gets every reply in order, and
+            <code>Run</code> doesn't return until all replies have been
+            delivered. Keep callbacks fast, or hand work off to another
+            goroutine.
+          </li>
+        </ul>
+        <p>
+          Every request sends <code>assistant</code> then
+          <code>meter</code> when it succeeds, or a single
+          <code>error</code> when it fails. A failure doesn't stop
+          <code>Run</code> unless it's a cancellation or a validation/setup
+          error.
+        </p>
+
+        <h2 id="examples">Examples</h2>
+
+        <h3 id="ex-chat">Multi-turn chat</h3>
+        <p>
+          Read lines from stdin and wait for each answer before prompting again:
+        </p>
+        <pre><code>done := make(chan struct{}, 1)
+a.OnReply = func(r agent.Reply) {
+	switch r.Type {
+	case "assistant":
+		fmt.Println(r.Message)
+	case "meter", "error":
+		if r.Err != nil {
+			fmt.Println("error:", r.Err)
+		}
+		done &lt;- struct{}{} // request finished
+	}
+}
+
+go func() {
+	defer a.Close()
+	sc := bufio.NewScanner(os.Stdin)
+	for fmt.Print("&gt; "); sc.Scan() &amp;&amp; sc.Text() != ""; fmt.Print("&gt; ") {
+		a.QueueMessage(sc.Text())
+		&lt;-done
+	}
+}()
+a.Run()</code></pre>
+
+        <h3 id="ex-resume">Resume a session</h3>
+        <p>
+          Use the same home folder and session name. The transcript, meter and
+          session model are loaded from disk.
+        </p>
+        <pre><code>cfg, _ := agent.NewAgentConfig(
+	agent.WithAgentHomeDir("~/.gogent"),
+	agent.WithSessionName("3f9a0c1b2d4e5f60"),
+)
+a, _ := agent.NewAgent(ctx, *cfg, agent.AgentWithGitHubToken(token))
+fmt.Println("existing:", a.IsExistingSession(), "items:", len(a.GetTranscript().Items))
+// No SetLLMConfig needed: Run falls back to the session's llm_config.json, then the global default.</code></pre>
+
+        <h3 id="ex-prompt">Custom system prompt</h3>
+        <p>
+          Skip workflow lookup and give the system prompt directly. Placeholders
+          such as <code>{transcript_path}</code> are <em>not</em> filled in for
+          prompts passed this way.
+        </p>
+        <pre><code>prompt := "You are a careful release engineer. Only run read-only git commands."
+a, err := agent.NewAgent(ctx, *cfg,
+	agent.AgentWithSystemPrompt(prompt),
+	agent.AgentWithGitHubToken(token),
+)</code></pre>
+
+        <h3 id="ex-model">Custom model</h3>
+        <p>
+          Any type that implements
+          <a href="#ref-model"><code>Model</code></a> can stand in for Copilot,
+          for example a different provider or a test double. When you pass one,
+          the Copilot runtime isn't started and no token is needed.
+        </p>
+        <pre><code>type echoModel struct{}
+
+func (echoModel) Infer(ctx context.Context, req agent.ModelRequest) (*agent.ModelResponse, error) {
+	last := req.Items[len(req.Items)-1].Content
+	if req.OnDelta != nil {
+		req.OnDelta("echo: " + last)
+	}
+	return &amp;agent.ModelResponse{
+		Reply: agent.Item{Role: "assistant", Content: "echo: " + last},
+		Usage: agent.ModelUsage{Input: int64(len(last)), Output: int64(len(last))},
+	}, nil
+}
+
+func (echoModel) ListModels(ctx context.Context) ([]agent.ModelDetails, error) {
+	return []agent.ModelDetails{{ID: "echo", Name: "Echo"}}, nil
+}
+
+a, err := agent.NewAgent(ctx, *cfg,
+	agent.AgentWithLLM(echoModel{}),
+	agent.AgentWithSystemPrompt("test"),
+)
+_ = a.SetLLMConfig(&amp;agent.LLMConfig{Model: "echo"})</code></pre>
+        <p>
+          To call the shell tool, return <code>Reply.ToolCalls</code> with
+          <code>Function.Name</code> equal to the tool's name
+          (<code>filepath.Base($SHELL)</code>, see <code>a.GetTools()</code>)
+          and <code>Function.Arguments</code> as JSON such as
+          <code>{"command":"ls","description":"list"}</code>. gogent runs it,
+          adds the result and calls <code>Infer</code> again. Return a reply
+          with no tool calls to finish the request.
+        </p>
+
+        <h3 id="ex-inspect">Inspect without running</h3>
+        <pre><code>a, _ := agent.NewAgent(ctx, *cfg, agent.AgentWithGitHubToken(token))
+models, _ := a.ListModels()        // available Copilot models
+sessions, _ := a.ListSessions()    // session ids under &lt;home&gt;/sessions
+for _, s := range a.GetSkills() {  // discovered skills
+	fmt.Println(s.Name, s.ModelInvocation, s.Path)
+}
+workflows, _ := a.GetWorkflows()   // workflows that WithWorkflow / -f can use
+for _, w := range workflows {
+	fmt.Println(w.Name, w.Path)
+}
+fmt.Println(a.GetContextBlock())   // what the first message will start with
+fmt.Println(a.GetSystemPrompt())</code></pre>
+
+        <h2 id="reference">API reference</h2>
+
+        <h3 id="ref-config">AgentConfig</h3>
+        <pre><code>type AgentConfig struct {
+	AgentHomeDir         string // required; data folder (sessions, workflows, skills)
+	WorkDir              string // where commands run; defaults to os.Getwd()
+	SessionName          string // empty: random 16-char hex chosen by NewAgent
+	BashTimeoutS         int    // default command timeout, 1..86400 (default 120)
+	ToolOutputMaxChars   int    // 0 = no truncation
+	InstructionsMaxChars int    // 0 = include instruction files whole
+	MaxTurns             int    // 0 = unlimited turns per request
+	ContextWindow        int64  // display only, used in the meter line
+	Workflow             string // workflow name (default "default")
+}
+
+func NewAgentConfig(opts ...func(*AgentConfig)) (*AgentConfig, error)</code></pre>
+        <p>
+          <code>NewAgentConfig</code> applies the defaults, then the options,
+          then <code>Validate()</code>. It returns the config <em>and</em> any
+          validation error.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Option</th>
+              <th>Sets</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>WithAgentHomeDir(dir string)</code></td>
+              <td>
+                <code>AgentHomeDir</code> (<code>~</code> is expanded and the
+                path made absolute)
+              </td>
+            </tr>
+            <tr>
+              <td><code>WithWorkDir(dir string)</code></td>
+              <td><code>WorkDir</code> (expanded and made absolute)</td>
+            </tr>
+            <tr>
+              <td><code>WithSessionName(name string)</code></td>
+              <td><code>SessionName</code></td>
+            </tr>
+            <tr>
+              <td><code>WithWorkflow(name string)</code></td>
+              <td><code>Workflow</code></td>
+            </tr>
+            <tr>
+              <td><code>WithBashTimeoutS(s int)</code></td>
+              <td><code>BashTimeoutS</code></td>
+            </tr>
+            <tr>
+              <td><code>WithToolOutputMaxChars(n int)</code></td>
+              <td><code>ToolOutputMaxChars</code></td>
+            </tr>
+            <tr>
+              <td><code>WithInstructionsMaxChars(n int)</code></td>
+              <td><code>InstructionsMaxChars</code></td>
+            </tr>
+            <tr>
+              <td><code>WithMaxTurns(n int)</code></td>
+              <td><code>MaxTurns</code></td>
+            </tr>
+            <tr>
+              <td><code>WithContextWindow(n int64)</code></td>
+              <td><code>ContextWindow</code></td>
+            </tr>
+          </tbody>
+        </table>
+        <p>Methods:</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>Returns</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Validate() error</code></td>
+              <td>
+                An error if <code>AgentHomeDir</code>, <code>WorkDir</code> or
+                <code>Workflow</code> is empty, or if
+                <code>BashTimeoutS</code> is outside 1–86400.
+              </td>
+            </tr>
+            <tr>
+              <td><code>ToString() (string, error)</code></td>
+              <td>Indented JSON.</td>
+            </tr>
+            <tr>
+              <td><code>SessionsDirPath()</code></td>
+              <td><code>&lt;home&gt;/sessions</code></td>
+            </tr>
+            <tr>
+              <td><code>SessionDirPath()</code></td>
+              <td><code>&lt;home&gt;/sessions/&lt;session&gt;</code></td>
+            </tr>
+            <tr>
+              <td><code>TranscriptPath()</code></td>
+              <td><code>…/&lt;session&gt;/transcript.json</code></td>
+            </tr>
+            <tr>
+              <td><code>LLMConfigPath()</code></td>
+              <td><code>…/&lt;session&gt;/llm_config.json</code></td>
+            </tr>
+            <tr>
+              <td><code>DefaultLLMConfigPath()</code></td>
+              <td><code>&lt;home&gt;/llm_config.json</code></td>
+            </tr>
+            <tr>
+              <td><code>MeterPath()</code></td>
+              <td><code>…/&lt;session&gt;/meter.json</code></td>
+            </tr>
+            <tr>
+              <td><code>LogDirPath()</code></td>
+              <td><code>…/&lt;session&gt;/log</code></td>
+            </tr>
+            <tr>
+              <td><code>OutputsDirPath()</code></td>
+              <td><code>…/&lt;session&gt;/log/outputs</code></td>
+            </tr>
+            <tr>
+              <td><code>ChatHistoryPath()</code></td>
+              <td><code>…/&lt;session&gt;/log/chat_history.json</code></td>
+            </tr>
+            <tr>
+              <td><code>RootWorkflowsDirPath()</code></td>
+              <td><code>&lt;home&gt;/workflows</code></td>
+            </tr>
+            <tr>
+              <td><code>RootSkillsDirPath()</code></td>
+              <td><code>&lt;home&gt;/skills</code></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 id="ref-agent">Agent</h3>
+        <pre><code>func NewAgent(ctx context.Context, config AgentConfig, opts ...func(*Agent)) (*Agent, error)
+
+func AgentWithGitHubToken(token string) func(*Agent) // token for the Copilot runtime
+func AgentWithLLM(llm Model) func(*Agent)            // use your own Model; Copilot is not started
+func AgentWithSystemPrompt(prompt string) func(*Agent) // skip workflow lookup
+
+type Agent struct {
+	OnDelta     func(string)                                       // streamed assistant text
+	OnReply     func(reply Reply)                                  // assistant / meter / error
+	OnToolStart func(call ToolCall)                                // before a command runs
+	OnToolEnd   func(call ToolCall, fullPath string, result string) // after; fullPath = output file
+	// unexported fields
+}</code></pre>
+        <table>
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Run()</code></td>
+              <td>
+                Runs the agent loop until <code>Close</code> has been called and
+                the inbox is empty, or the context is cancelled. Blocks.
+              </td>
+            </tr>
+            <tr>
+              <td><code>QueueMessage(msg string)</code></td>
+              <td>
+                Sends a user message to the agent (see
+                <a href="#lifecycle">Lifecycle</a>).
+              </td>
+            </tr>
+            <tr>
+              <td><code>Close()</code></td>
+              <td>
+                No more messages will be sent. <code>Run</code> returns once
+                queued work is done.
+              </td>
+            </tr>
+            <tr>
+              <td><code>SetLLMConfig(c *LLMConfig) error</code></td>
+              <td>
+                Sets the model for this agent and saves it to the session's
+                <code>llm_config.json</code>.
+              </td>
+            </tr>
+            <tr>
+              <td><code>GetLLMConfig() *LLMConfig</code></td>
+              <td>
+                The current model, or <code>nil</code> if none is set yet (<code
+                  >Run</code
+                >
+                loads the saved one).
+              </td>
+            </tr>
+            <tr>
+              <td><code>GetDefaultLLMConfig() *LLMConfig</code></td>
+              <td>
+                The global default from
+                <code>&lt;home&gt;/llm_config.json</code>, or <code>nil</code>.
+              </td>
+            </tr>
+            <tr>
+              <td><code>SetDefaultLLMConfig(c *LLMConfig) error</code></td>
+              <td>Writes the global default.</td>
+            </tr>
+            <tr>
+              <td><code>ListModels() ([]ModelDetails, error)</code></td>
+              <td>Models available from the model backend.</td>
+            </tr>
+            <tr>
+              <td><code>ListSessions() ([]string, error)</code></td>
+              <td>Session IDs under <code>&lt;home&gt;/sessions</code>.</td>
+            </tr>
+            <tr>
+              <td><code>DeleteSession() error</code></td>
+              <td>Removes this agent's session folder.</td>
+            </tr>
+            <tr>
+              <td><code>IsExistingSession() bool</code></td>
+              <td>
+                Whether the transcript had items when the agent was created.
+              </td>
+            </tr>
+            <tr>
+              <td><code>GetTranscript() *Transcript</code></td>
+              <td>The transcript in memory.</td>
+            </tr>
+            <tr>
+              <td><code>GetConfig() AgentConfig</code></td>
+              <td>The config, including the generated session name.</td>
+            </tr>
+            <tr>
+              <td><code>GetSystemPrompt() string</code></td>
+              <td>The finished system prompt.</td>
+            </tr>
+            <tr>
+              <td><code>GetContextBlock() string</code></td>
+              <td>
+                The <code>&lt;context&gt;</code> block put in front of the first
+                message.
+              </td>
+            </tr>
+            <tr>
+              <td><code>GetEnvironmentBlock() string</code></td>
+              <td>The <code>&lt;environment&gt;</code> section.</td>
+            </tr>
+            <tr>
+              <td><code>GetInstructions() string</code></td>
+              <td>The user and project instruction sections.</td>
+            </tr>
+            <tr>
+              <td><code>GetSkills() []Skill</code></td>
+              <td>The skills found.</td>
+            </tr>
+            <tr>
+              <td><code>GetWorkflows() ([]Workflow, error)</code></td>
+              <td>
+                The workflows found for the working directory, one per name
+                (see <a href="#ref-workflow">Workflow</a>).
+              </td>
+            </tr>
+            <tr>
+              <td><code>GetTools() []copilot.Tool</code></td>
+              <td>The tool definitions sent to the model (the shell tool).</td>
+            </tr>
+            <tr>
+              <td><code>MeterLine() string</code></td>
+              <td>The current meter line.</td>
+            </tr>
+            <tr>
+              <td><code>Validate() error</code></td>
+              <td>
+                Checks the config, that a model is set, and that the system
+                prompt isn't empty.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 id="ref-llmconfig">LLMConfig</h3>
+        <pre><code>type LLMConfig struct {
+	Model           string `json:"model"`           // required
+	ReasoningEffort string `json:"reasoningEffort"` // optional, e.g. "low" | "medium" | "high"
+}
+func (c *LLMConfig) Validate() error</code></pre>
+
+        <h3 id="ref-reply">Reply</h3>
+        <pre><code>type Reply struct {
+	Type    string // "assistant" | "meter" | "error"
+	Message string // assistant text or meter line
+	Err     error  // set when Type == "error"
+}</code></pre>
+
+        <h3 id="ref-model">Model</h3>
+        <pre><code>type Model interface {
+	Infer(ctx context.Context, req ModelRequest) (*ModelResponse, error)
+	ListModels(ctx context.Context) ([]ModelDetails, error)
+}
+
+type ModelRequest struct {
+	Model   string
+	Prompt  string         // system prompt (replaces the provider's own)
+	Tools   []copilot.Tool // github.com/microsoft/copilot-sdk/go/v2
+	Items   []Item         // the full transcript
+	Effort  string
+	OnDelta func(text string) // may be nil
+}
+
+type ModelResponse struct {
+	Reply     Item       // assistant item: text plus tool calls
+	Usage     ModelUsage
+	Truncated bool       // hit the output limit; the loop continues
+	Refused   bool       // the request stops with an error
+}
+
+type ModelUsage struct{ Input, Cached, Output int64 }
+
+type ModelDetails struct {
+	ID                        string   `json:"id"`
+	Name                      string   `json:"name"`
+	DefaultReasoningEffort    string   `json:"defaultReasoningEffort"`
+	SupportedReasoningEfforts []string `json:"supportedReasoningEfforts"`
+}
+
+// The built-in implementation:
+func NewCopilot(ctx context.Context, gogentHome string, ghToken string) (Model, error)</code></pre>
+        <p>
+          If <code>Infer</code> returns an <code>*APIError</code> with status
+          400 or 422 right after the transcript was edited, gogent goes back to
+          the last accepted transcript and tries again. Any other error ends the
+          request with an <code>error</code> reply.
+        </p>
+
+        <h3 id="ref-transcript">Transcript, Item, ToolCall</h3>
+        <pre><code>type Transcript struct {
+	Dir    string // session folder
+	Items  []Item
+	Edited bool   // an edit was loaded but the API hasn't accepted it yet
+}
+func (t *Transcript) Save() error
+func (t *Transcript) Serialize() (string, error)        // {"items": [...]} as indented JSON
+func (t *Transcript) AdoptEdits() (note string, err error) // load transcript.json if changed outside gogent
+func (t *Transcript) MarkGood(sent []Item) error
+func (t *Transcript) RestoreGood() error
+
+type Item struct {
+	Role       string        `json:"role"`    // "user" | "assistant" | "tool"
+	Content    string        `json:"content"` // text; for multi-part content, the text parts joined
+	Parts      []ContentPart `json:"-"`       // set only when content is a list of parts (images; user items only)
+	ToolCalls  []ToolCall    `json:"tool_calls,omitempty"`
+	ToolCallID string        `json:"tool_call_id,omitempty"`
+}
+func (it Item) HasImages() bool // at least one image_url part
+
+// In JSON, "content" is a plain string, or a list of parts when the item has images.
+type ContentPart struct {
+	Type     string    `json:"type"` // "text" | "image_url"
+	Text     string    `json:"text,omitempty"`
+	ImageURL *ImageURL `json:"image_url,omitempty"`
+}
+type ImageURL struct {
+	URL    string `json:"url"`              // data:image/...;base64,..., file:// URL or absolute path
+	Detail string `json:"detail,omitempty"`
+}
+
+type ToolCall struct {
+	ID       string       `json:"id"`
+	Type     string       `json:"type"` // "function"
+	Function FunctionCall `json:"function"`
+}
+func (tc *ToolCall) GetBashArgs() (*BashArgs, error)
+
+type FunctionCall struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"` // JSON object as text
+}
+
+type BashArgs struct {
+	Command     string `json:"command"`
+	TimeoutS    *int   `json:"timeout_s,omitempty"`
+	Description string `json:"description"`
+}</code></pre>
+
+        <h3 id="ref-skill">Skill</h3>
+        <pre><code>type Skill struct {
+	Name            string `json:"name"`
+	Description     string `json:"description"`
+	Path            string `json:"path"`             // absolute path to SKILL.md
+	ModelInvocation bool   `json:"model_invocation"` // false: hidden from the model's index
+}</code></pre>
+
+        <h3 id="ref-workflow">Workflow</h3>
+        <pre><code>type Workflow struct {
+	Name        string `json:"name"`        // folder name; the value for WithWorkflow
+	Path        string `json:"path"`        // absolute path to the WORKFLOW.md that is used
+	Description string `json:"description"` // full WORKFLOW.md text, placeholders not filled in
+}</code></pre>
+        <p>
+          <code>GetWorkflows</code> searches the same folders as the workflow
+          lookup (see <a href="concepts.html#workflows">Workflows</a>) and keeps
+          one entry per name: the one that would be used, so a project workflow
+          wins over one in the home folder. Project workflows are listed first.
+        </p>
+
+        <h3 id="ref-chathistory">ChatHistory</h3>
+        <p>
+          The readable log the CLI keeps alongside the transcript. The agent
+          doesn't write it, so fill it from your callbacks if you want one.
+        </p>
+        <pre><code>func LoadChatHistory(filePath string, limit int) (*ChatHistory, error) // missing file = empty history
+
+type ChatHistory struct {
+	FilePath string
+	Limit    int // Save keeps only the last Limit entries (0 = all)
+	Entries  []ChatEntry
+}
+func (h *ChatHistory) AddEntry(messageType, message string) // "user" | "assistant" | "tool" | "meter" | "error"
+func (h *ChatHistory) Save() error
+func (h *ChatHistory) ToString() string
+func (h *ChatHistory) Serialize() (string, error)
+
+type ChatEntry struct {
+	Timestamp string `json:"timestamp"`
+	Type      string `json:"type"`
+	Message   string `json:"message"`
+}</code></pre>
+        <pre><code>h, _ := agent.LoadChatHistory(cfg.ChatHistoryPath(), 20000)
+defer h.Save()</code></pre>
+
+        <h3 id="ref-errors">Errors</h3>
+        <pre><code>var ErrNotSignedIn = errors.New("not signed in with GitHub Copilot") // from NewAgent / NewCopilot
+
+type APIError struct {
+	Status int
+	Msg    string
+}</code></pre>
+      </main>
+    </div>
+
+    <footer>
+      gogent documentation · <a href="index.html">Overview</a> ·
+      <a href="getting-started.html">Getting started</a> ·
+      <a href="cli.html">CLI</a> · <a href="concepts.html">Concepts</a> ·
+      <a href="library.html">Library</a>
+    </footer>
+  </body>
+</html>

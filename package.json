@@ -1,0 +1,19 @@
+{
+  "name": "bun-app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {},
+  "dependencies": {
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@d-dev/bin-upload": "^0.3.3",
+    "@d-dev/changelog": "^1.2.0",
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  }
+}

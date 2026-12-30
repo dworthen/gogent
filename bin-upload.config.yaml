@@ -1,0 +1,45 @@
+binaries:
+  # binaryId -> path to binary file
+  linux-x64: 'bin/linux-x64/gogent'
+  linux-arm64: 'bin/linux-arm64/gogent'
+  darwin-x64: 'bin/darwin-x64/gogent'
+  darwin-arm64: 'bin/darwin-arm64/gogent'
+pack:
+  # prePackCommand: "bun run build" # Optional command to run before packing
+  dir: './.bin-upload' # Output directory for packed artifacts
+github:
+  owner: 'dworthen'
+  repo: 'gogent'
+  # Token should have the following repository level permissions
+  # Metadata read
+  # Contents read and write
+  token: '<%= env.GITHUB_TOKEN %>'
+  release:
+    # Arguments to pass to gh release api
+    # https://docs.github.com/en/rest/releases/releases?apiVersion=2022-11-28#create-a-release
+    # if !name -> use tag_name
+    # if !body -> use commit message of associated tag
+    # may also set with CLI args e.g.,
+    # bin-upload publish -s "github.release.tag_name=v1.0.0" -s "github.release.body=Some description" ...
+    tag_name: 'v<%= vars.gitTag %>'
+    # name: "v1.0.0"
+    # body: "Release v1.0.0"
+  archives:
+    # Simple: binaryId -> format
+    linux-x64: 'tar.gz'
+    linux-arm64: 'tar.gz'
+    darwin-x64: 'tar.gz'
+    darwin-arm64: 'tar.gz'
+    # Example of more control of creating archives
+    # generates source.tar.gz to upload tp github releases.
+    # source:
+    #   format: "tar.gz"
+    #   files:
+    #     # Place all the files in src directly in the root of the archive.
+    #     - cwd: "src"
+    #       pattern: "**/*"
+    #     # Place all the files in scripts in the archive keeping the scripts directory.
+    #     - cwd: "."
+    #       pattern: "scripts/**/*"
+    #     - "README.md"
+    #     - "LICENSE"

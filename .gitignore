@@ -1,0 +1,7 @@
+node_modules
+bin
+.APP_TESTING
+.bin-upload
+.env
+.env.dev
+agent/zcopilot*

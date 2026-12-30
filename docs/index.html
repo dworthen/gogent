@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>gogent — a simple agent harness</title>
+    <meta
+      name="description"
+      content="gogent is a small agent harness for GitHub Copilot models with a single shell tool and an editable transcript."
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <nav class="topnav" aria-label="Main">
+      <a class="brand" href="index.html"><code>gogent</code></a>
+      <a class="current" href="index.html" aria-current="page">Overview</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="cli.html">CLI</a>
+      <a href="concepts.html">Concepts</a>
+      <a href="library.html">Library</a>
+    </nav>
+
+    <div class="layout single">
+      <main>
+        <h1>gogent</h1>
+        <p class="lead">
+          A simple agent harness, written in Go, that drives GitHub Copilot
+          models with a single shell tool and a transcript the model can edit.
+        </p>
+
+        <p>
+          gogent runs one loop: it sends the conversation to the model, runs the
+          shell commands the model asks for, appends the results and repeats
+          until the model answers without calling a tool. Everything else (how
+          to plan, how to manage context, when to stop) is left to the model and
+          to the <em>workflow</em> (system prompt) you choose.
+        </p>
+        <p>You can use gogent in two ways:</p>
+        <ul>
+          <li>
+            <strong>As a command-line tool</strong>: <code>gogent</code> starts
+            an interactive chat in your terminal, and
+            <code>gogent "do something"</code> runs a single task without
+            stopping.
+          </li>
+          <li>
+            <strong>As a Go library</strong>: the
+            <code>github.com/dworthen/gogent/agent</code> package lets you embed
+            the same agent loop in your own programs, with callbacks for
+            streaming text, tool calls and replies.
+          </li>
+        </ul>
+
+        <div class="cards">
+          <div class="card">
+            <h3><a href="getting-started.html">Getting started</a></h3>
+            <p>
+              Install the binary, authenticate with GitHub, choose a model and
+              run your first task.
+            </p>
+          </div>
+          <div class="card">
+            <h3><a href="cli.html">CLI reference</a></h3>
+            <p>
+              Every command, flag, environment variable and interactive
+              shortcut.
+            </p>
+          </div>
+          <div class="card">
+            <h3><a href="concepts.html">Concepts</a></h3>
+            <p>
+              Sessions, transcripts, workflows, skills, project instructions and
+              the shell tool.
+            </p>
+          </div>
+          <div class="card">
+            <h3><a href="library.html">Library guide</a></h3>
+            <p>
+              Use the <code>agent</code> package from Go: configuration, the run
+              loop, callbacks, and the API reference.
+            </p>
+          </div>
+        </div>
+
+        <h2 id="features">Features</h2>
+        <ul>
+          <li>
+            <strong>GitHub Copilot models.</strong> Requests go through the
+            GitHub Copilot SDK, which is bundled with the binary. Authenticate
+            with a GitHub token; list and choose any model your Copilot
+            subscription offers.
+          </li>
+          <li>
+            <strong>One tool.</strong> The model gets a single shell tool (named
+            after your <code>$SHELL</code>, usually <code>bash</code>). Commands
+            run in their own process group with a timeout, and full output is
+            saved to a file.
+          </li>
+          <li>
+            <strong>Editable transcript.</strong> The conversation is a plain
+            JSON file (<code>transcript.json</code>). The model, or you, can
+            edit it to trim, summarise or reorganise context, and gogent sends
+            the edited version next. If the API rejects an edit, gogent goes
+            back to the last version it accepted.
+          </li>
+          <li>
+            <strong>Resumable sessions.</strong> Each session has an ID and its
+            own folder. Pass <code>-s &lt;id&gt;</code> to pick up where you
+            left off.
+          </li>
+          <li>
+            <strong>Workflows.</strong> Swap the system prompt per task with
+            <code>-f &lt;name&gt;</code>, using <code>WORKFLOW.md</code> files
+            in your home or project folder.
+          </li>
+          <li>
+            <strong>Skills.</strong> Reusable instruction files
+            (<code>SKILL.md</code>) are listed for the model, and you can start
+            one directly with <code>/skill-name</code>.
+          </li>
+          <li>
+            <strong>Project instructions.</strong> <code>AGENTS.md</code> /
+            <code>CLAUDE.md</code> files from the repository root down to the
+            working directory are added automatically.
+          </li>
+          <li>
+            <strong>Usage meter.</strong> After every turn, a status line shows
+            turns, context size, input, cached and output tokens, and elapsed
+            time.
+          </li>
+        </ul>
+
+        <h2 id="at-a-glance">At a glance</h2>
+        <pre><code># one-time setup
+export GOGENT_GITHUB_TOKEN=ghp_xxx          # or pass -g/--github-token
+gogent models list                          # see available models
+gogent models set-default -m &lt;model-id&gt; -e medium
+
+# interactive chat in the current directory
+gogent
+
+# a single task, then exit (prints the session id)
+gogent "add a unit test for util.Clip"
+
+# resume that session later
+gogent -s 3f9a0c1b2d4e5f60</code></pre>
+
+        <pre><code>// embed the agent in a Go program
+cfg, _ := agent.NewAgentConfig(agent.WithAgentHomeDir("~/.gogent"), agent.WithWorkDir("."))
+a, _ := agent.NewAgent(ctx, *cfg, agent.AgentWithGitHubToken(token))
+a.OnReply = func(r agent.Reply) { fmt.Println(r.Type, r.Message, r.Err) }
+go func() { a.QueueMessage("summarise this repo"); a.Close() }()
+a.Run()</code></pre>
+        <p>
+          See the <a href="library.html">library guide</a> for a complete,
+          runnable example.
+        </p>
+      </main>
+    </div>
+
+    <footer>
+      gogent documentation · <a href="index.html">Overview</a> ·
+      <a href="getting-started.html">Getting started</a> ·
+      <a href="cli.html">CLI</a> · <a href="concepts.html">Concepts</a> ·
+      <a href="library.html">Library</a>
+    </footer>
+  </body>
+</html>
