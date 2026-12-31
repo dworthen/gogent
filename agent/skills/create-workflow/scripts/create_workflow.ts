@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
- * Assemble .gogent/workflows/<name>/WORKFLOW.md from the fixed header, a
- * user-specific body, and the fixed footer (copied verbatim from assets/).
+ * Assemble <root>/.gogent/workflows/<name>/WORKFLOW.md (project-local) or, with
+ * --global, $GOGENT_DIRECTORY/workflows/<name>/WORKFLOW.md from the fixed
+ * header, a user-specific body, and the fixed footer (copied verbatim from assets/).
  * No dependencies beyond the Bun runtime.
  */
 import { parseArgs } from 'node:util'
@@ -14,15 +15,18 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-const HELP = `Usage: bun run scripts/create_workflow.ts --name NAME [--body-file PATH] [--root DIR] [--force] [--dry-run]
+const HELP = `Usage: bun run scripts/create_workflow.ts --name NAME [--body-file PATH] [--root DIR | --global] [--force] [--dry-run]
 
-Assemble .gogent/workflows/<name>/WORKFLOW.md from the fixed header, a
-user-specific body, and the fixed footer (copied verbatim from assets/).
+Assemble <root>/.gogent/workflows/<name>/WORKFLOW.md (project-local, the default)
+or, with --global, $GOGENT_DIRECTORY/workflows/<name>/WORKFLOW.md from the fixed
+header, a user-specific body, and the fixed footer (copied verbatim from assets/).
 
 Options:
   --name NAME       workflow name (lowercase, digits, hyphens), e.g. code-review  [required]
   --body-file PATH  file with the workflow-specific body; reads stdin if omitted
   --root DIR        project root containing .gogent/ (default: cwd)
+  --global          write to $GOGENT_DIRECTORY/workflows/ instead (requires
+                    GOGENT_DIRECTORY; cannot be combined with --root)
   --force           overwrite an existing WORKFLOW.md
   --dry-run         print the assembled content in JSON, write nothing
   -h, --help        show this help
@@ -32,6 +36,7 @@ Examples:
   cat body.md | bun run scripts/create_workflow.ts --name code-review
   bun run scripts/create_workflow.ts --name code-review --body-file b.md --dry-run
   bun run scripts/create_workflow.ts --name code-review --body-file b.md --force
+  bun run scripts/create_workflow.ts --name code-review --body-file b.md --global
 
 Output: one JSON object on stdout: {"ok", "path", "action", ...}.
 Exit codes: 0 ok, 1 usage/validation error, 2 target exists (use --force).`
@@ -60,7 +65,8 @@ async function main(): Promise<void> {
       options: {
         name: { type: 'string' },
         'body-file': { type: 'string' },
-        root: { type: 'string', default: '.' },
+        root: { type: 'string' },
+        global: { type: 'boolean', default: false },
         force: { type: 'boolean', default: false },
         'dry-run': { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
@@ -74,6 +80,20 @@ async function main(): Promise<void> {
   if (values.help) {
     console.log(HELP)
     return
+  }
+
+  if (values.global && values.root !== undefined)
+    fail('--global and --root cannot be used together')
+  let workflowsDir: string
+  if (values.global) {
+    const appDir = (process.env.GOGENT_DIRECTORY ?? '').trim()
+    if (!appDir)
+      fail(
+        'GOGENT_DIRECTORY is not set; it is required with --global to locate the global workflows directory',
+      )
+    workflowsDir = join(appDir, 'workflows')
+  } else {
+    workflowsDir = join((values.root as string | undefined) ?? '.', '.gogent', 'workflows')
   }
 
   const name = values.name as string | undefined
@@ -120,13 +140,7 @@ async function main(): Promise<void> {
   const sep = /^([#\-*>`|]|\d+[.)])/.test(body) ? '\n\n' : ' '
   const content = `${header}${sep}${body}\n\n${footer}\n`
 
-  const path = join(
-    values.root as string,
-    '.gogent',
-    'workflows',
-    name,
-    'WORKFLOW.md',
-  )
+  const path = join(workflowsDir, name, 'WORKFLOW.md')
   const exists = existsSync(path)
   if (values['dry-run']) {
     out({ ok: true, action: 'dry-run', path, exists, content })

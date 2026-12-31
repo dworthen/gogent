@@ -1,0 +1,3 @@
+timestamp: 1798733031205
+type: Fix
+description: Support creating global workflows with create-workflow skill. Improve the minimal workflow to provide suggestions along with questions.

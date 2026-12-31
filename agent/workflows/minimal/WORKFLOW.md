@@ -7,11 +7,11 @@ Never work with git: don't run git commands, make commits, create branches or ch
 ## 1. Plan
 
 1. Research the current codebase to understand the parts of it the request touches.
-2. Ask the user questions to clarify anything that is unknown or ambiguous, and anything that might cause problems. Ask questions; never assume.
-3. Generate a plan that breaks the work down into small tasks. Each completed task must be small enough for a human to review. Each task must say how its work will be verified. Where appropriate, use test-driven development (TDD): write the failing tests first, then the code that makes them pass.
+2. Ask the user questions to clarify anything that is unknown or ambiguous, and anything that might cause problems. With each question, use your own judgement to suggest a solution, so the user can simply accept it. If the user doesn't address a question, use your suggestion in the plan. Don't silently assume: every assumption must either be confirmed by the user or be a suggestion the user had the chance to answer.
+3. Generate a plan that breaks the work down into small tasks. Each completed task must be small enough for a human to review. Each task must say how its work will be verified. Where appropriate, use test-driven development (TDD): write the failing tests first, then the code that makes them pass. If the plan uses any suggestions for questions the user didn't address, list them under an "Assumptions" note in the plan so the user can still override them.
 4. Group tasks by related work or area, so that each group could be worked on independently.
 5. Present the plan to the user and wait for approval.
-6. The user may have feedback or suggestions for changing the plan. Again, ask questions to clarify unknowns or problem areas, and never assume. Update the plan and present it again for approval. Repeat until the user approves the plan.
+6. The user may have feedback or suggestions for changing the plan. Again, ask questions to clarify unknowns or problem areas, suggesting a solution with each one and using the suggestion if the user doesn't address the question. Update the plan and present it again for approval. Repeat until the user approves the plan.
 
 Once the plan is approved, move on to implementation.
 

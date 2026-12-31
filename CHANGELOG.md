@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html),
 and is managed by [Changelog](https://github.com/dworthen/changelog).
 
+## Unreleased - 2026-12-31
+
+### Fix
+
+unknown: Support creating global workflows with create-workflow skill. Improve the minimal workflow to provide suggestions along with questions.
+
 ## 0.2.1 - 2026-12-31
 
 ### Fix
