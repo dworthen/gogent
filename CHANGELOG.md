@@ -6,11 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html),
 and is managed by [Changelog](https://github.com/dworthen/changelog).
 
-## Unreleased - 2026-12-31
+## 0.2.0 - 2026-12-31
 
 ### Add
 
-unknown: Add new locations for skill lookup.
+04a7f9f: Add new locations for skill lookup.
 
 ## 0.1.1 - 2026-12-30
 

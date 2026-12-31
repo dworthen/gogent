@@ -1,0 +1,10 @@
+timestamp: 1798730446421
+version: 0.2.0
+changeTypes: 
+  - Add
+changes: 
+  - type: Add
+    timestamp: 1798730028004
+    sha: 04a7f9f98eae92c38a536c0ed8bcf33d81cbc9e1
+    shortSha: 04a7f9f
+    description: Add new locations for skill lookup.
