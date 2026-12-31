@@ -14,6 +14,7 @@ import (
 
 	"github.com/dworthen/cligo"
 	"github.com/dworthen/gogent/agent"
+	"github.com/dworthen/gogent/cmd/cli/contextcmd"
 	"github.com/dworthen/gogent/cmd/cli/modelscmd"
 	"github.com/dworthen/gogent/cmd/cli/sessionscmd"
 	"github.com/dworthen/gogent/cmd/cli/skillscmd"
@@ -63,7 +64,7 @@ func main() {
 	rootCmd := cligo.MustNewCommand(
 		cligo.WithName[mainFlags]("gogent"),
 		cligo.WithDescription[mainFlags]("A simple agent harness."),
-		cligo.WithSubCommands[mainFlags](upgradecmd.UpgradeCmd(), modelscmd.ModelsCmd(), sessionscmd.SessionsCmd(), skillscmd.SkillsCmd(), workflowscmd.WorkflowsCmd()),
+		cligo.WithSubCommands[mainFlags](modelscmd.ModelsCmd(), sessionscmd.SessionsCmd(), skillscmd.SkillsCmd(), workflowscmd.WorkflowsCmd(), contextcmd.ContextCmd(), upgradecmd.UpgradeCmd()),
 		cligo.WithArgs[mainFlags]("[task]"),
 		cligo.WithFlags(mainFlags{
 			Session:              util.GenerateRandomHex(8),
