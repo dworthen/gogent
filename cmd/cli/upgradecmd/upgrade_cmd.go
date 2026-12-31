@@ -18,7 +18,7 @@ import (
 )
 
 var (
-	Version = "0.2.1"
+	Version = "0.3.0"
 	repo    = "dworthen/gogent"
 	binName = "gogent"
 	osMap   = map[string]string{

@@ -1,0 +1,21 @@
+timestamp: 1798733313756
+version: 0.3.0
+changeTypes: 
+  - Add
+  - Fix
+changes: 
+  - type: Fix
+    timestamp: 1798733031205
+    sha: 5213ff80231d356348a313fca84f53a5283e1920
+    shortSha: 5213ff8
+    description: Support creating global workflows with create-workflow skill. Improve the minimal workflow to provide suggestions along with questions.
+  - type: Add
+    timestamp: 1798733291672
+    sha: 58759a3bc85e3e2db6e7f130f2605e2682e7e80f
+    shortSha: 58759a3
+    description: Add github cli skill.
+  - type: Fix
+    timestamp: 1798733143443
+    sha: 0898f686b03fe297d92ebd79a16b9d4919c2f205
+    shortSha: 0898f68
+    description: Always scaffold out builtin skills and workflows so users get the latest versions after updating.

@@ -1,3 +1,0 @@
-timestamp: 1798733143443
-type: Fix
-description: Always scaffold out builtin skills and workflows so users get the latest versions after updating.
