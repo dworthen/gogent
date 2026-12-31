@@ -86,7 +86,8 @@
 │   └── minimal/WORKFLOW.md
 ├── skills/                    # your skills; the built-ins are installed here
 │   ├── create-skill/SKILL.md (+ references/)
-│   └── create-workflow/SKILL.md (+ assets/, scripts/)
+│   ├── create-workflow/SKILL.md (+ assets/, scripts/)
+│   └── gogent/SKILL.md
 └── sessions/
     └── &lt;session-id&gt;/
         ├── transcript.json        # what the model sees (editable)
@@ -375,6 +376,18 @@ disable-model-invocation: false
                 <code>/create-workflow &lt;name&gt; &lt;description&gt;</code>.
                 It assembles the file with a script, so it needs
                 <a href="https://bun.sh">Bun</a> installed.
+              </td>
+            </tr>
+            <tr>
+              <td><code>gogent</code></td>
+              <td>skill</td>
+              <td>
+                Teaches the agent to use the <code>gogent</code> CLI, mainly to
+                launch subagents for self-contained tasks
+                (<code>gogent "&lt;task&gt;" -d</code>, with the task before any
+                flags), run several in parallel and resume or inspect sessions.
+                The model uses it when a task fits; you can also run it with
+                <code>/gogent &lt;what to delegate&gt;</code>.
               </td>
             </tr>
           </tbody>
