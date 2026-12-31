@@ -85,7 +85,6 @@ tasks:
 
   build:
     cmds:
-      - task: clean-copilot-bundle
       - task: bundle-copilot
         vars:
           PLATFORM: linux/amd64
