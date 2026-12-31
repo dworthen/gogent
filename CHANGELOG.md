@@ -6,11 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html),
 and is managed by [Changelog](https://github.com/dworthen/changelog).
 
-## Unreleased - 2026-12-31
+## 0.4.0 - 2026-12-31
 
 ### Add
 
-unknown: Add context cli commands.
+6eebf7f: Add context cli commands.
 
 ## 0.3.0 - 2026-12-31
 
