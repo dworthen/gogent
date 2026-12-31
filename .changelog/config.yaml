@@ -1,11 +1,10 @@
 currentVersion: 0.1.1
 changelogFile: CHANGELOG.md
-git: 
+git:
   mainBranch: origin/main
-versionFiles: 
+versionFiles:
   - path: cmd/cli/upgradecmd/upgrade_cmd.go
     pattern: "Version\\s*=\\s*\"(\\d+\\.\\d+\\.\\d+)\""
-apply: 
-  postCommands: 
+apply:
+  postCommands:
     - go tool task tidy
-    - go tool task build
