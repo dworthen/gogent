@@ -8,10 +8,14 @@ and is managed by [Changelog](https://github.com/dworthen/changelog).
 
 ## Unreleased - 2026-12-31
 
+### Add
+
+unknown: Add github cli skill.
+
 ### Fix
 
 5213ff8: Support creating global workflows with create-workflow skill. Improve the minimal workflow to provide suggestions along with questions.
-unknown: Always scaffold out builtin skills and workflows so users get the latest versions after updating.
+0898f68: Always scaffold out builtin skills and workflows so users get the latest versions after updating.
 
 ## 0.2.1 - 2026-12-31
 
