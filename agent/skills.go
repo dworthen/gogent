@@ -28,7 +28,7 @@ func initSkillFiles(rootSkillsDir string) error {
 		return err
 	}
 
-	err = util.CopyFS(sub, rootSkillsDir, false)
+	err = util.CopyFS(sub, rootSkillsDir, true)
 	if err != nil {
 		return err
 	}

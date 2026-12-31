@@ -10,7 +10,8 @@ and is managed by [Changelog](https://github.com/dworthen/changelog).
 
 ### Fix
 
-unknown: Support creating global workflows with create-workflow skill. Improve the minimal workflow to provide suggestions along with questions.
+5213ff8: Support creating global workflows with create-workflow skill. Improve the minimal workflow to provide suggestions along with questions.
+unknown: Always scaffold out builtin skills and workflows so users get the latest versions after updating.
 
 ## 0.2.1 - 2026-12-31
 

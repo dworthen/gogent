@@ -27,7 +27,7 @@ func initWorkflowFiles(rootWorkflowDir string) error {
 		return err
 	}
 
-	err = util.CopyFS(sub, rootWorkflowDir, false)
+	err = util.CopyFS(sub, rootWorkflowDir, true)
 	if err != nil {
 		return err
 	}
