@@ -289,5 +289,5 @@ func main() {
 		}),
 	)
 
-	cligo.MustRunCommand(rootCmd, cligo.WithEnvFiles(".env", appDotEnvFilePath))
+	cligo.MustRunCommand(rootCmd, cligo.WithVersion(upgradecmd.Version), cligo.WithEnvFiles(".env", appDotEnvFilePath))
 }
