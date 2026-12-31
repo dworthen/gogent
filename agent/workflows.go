@@ -58,36 +58,32 @@ func workflowDirs(workflowRootDir, cwd string) []string {
 	return dirs
 }
 
-func discoverWorkflows(workflowRootDir, cwd string) ([]Workflow, error) {
+func discoverWorkflows(workflowRootDir, cwd string) []Workflow {
 	var workflows []Workflow
 	found := map[string]struct{}{}
 	for _, dir := range slices.Backward(workflowDirs(workflowRootDir, cwd)) {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		for _, entry := range entries {
-			if entry.IsDir() {
-				name := entry.Name()
-				path := filepath.Join(dir, name, "WORKFLOW.md")
-				contents, err := os.ReadFile(path)
-				if err != nil {
-					continue
-				}
-				if _, err := os.Stat(path); err == nil {
-					if _, ok := found[name]; !ok {
-						workflows = append(workflows, Workflow{
-							Name:        name,
-							Path:        path,
-							Description: string(contents),
-						})
-						found[name] = struct{}{}
-					}
-				}
+		files, _ := filepath.Glob(filepath.Join(dir, "*", "WORKFLOW.md"))
+		slices.Sort(files)
+
+		println(strings.Join(files, "\n"))
+
+		for _, f := range files {
+			name := filepath.Base(filepath.Dir(f))
+			contents, err := os.ReadFile(f)
+			if err != nil {
+				continue
+			}
+			if _, ok := found[name]; !ok {
+				workflows = append(workflows, Workflow{
+					Name:        name,
+					Path:        f,
+					Description: string(contents),
+				})
+				found[name] = struct{}{}
 			}
 		}
 	}
-	return workflows, nil
+	return workflows
 }
 
 func getWorkflow(workflowRootDir, cwd, name, transcriptPath string) (string, error) {

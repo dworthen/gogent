@@ -43,10 +43,7 @@ func WorkflowsListCmd() cligo.Runnable {
 				return err
 			}
 
-			workflows, err := a.GetWorkflows()
-			if err != nil {
-				return err
-			}
+			workflows := a.GetWorkflows()
 
 			jsonWorkflows, err := json.MarshalIndent(map[string][]agent.Workflow{"workflows": workflows}, "", "  ")
 			if err != nil {

@@ -4,8 +4,9 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/dworthen/gogent/internal/util"
@@ -71,13 +72,18 @@ func frontMatter(text string) map[string]string {
 // repository's and the working folder's.
 func skillDirs(rootSkilsDirPath, cwd string) []string {
 	dirs := []string{rootSkilsDirPath}
+	homeDir, err := os.UserHomeDir()
+	if err == nil {
+		homeSkillsDir := filepath.Join(homeDir, ".agents", "skills")
+		dirs = []string{homeSkillsDir, rootSkilsDirPath}
+	}
 	cwd = resolve(cwd)
 	bases := []string{cwd}
 	if root := gitRoot(cwd); root != "" && root != cwd {
 		bases = []string{root, cwd}
 	}
 	for _, base := range bases {
-		dirs = append(dirs, filepath.Join(base, ".agents", "skills"), filepath.Join(base, ".gogent", "skills"))
+		dirs = append(dirs, filepath.Join(base, "skills"), filepath.Join(base, ".agents", "skills"), filepath.Join(base, ".gogent", "skills"))
 	}
 	return dirs
 }
@@ -85,32 +91,30 @@ func skillDirs(rootSkilsDirPath, cwd string) []string {
 // discoverSkills keeps one skill per name. A later directory (the project's) replaces an earlier one (the
 // person's) but keeps its place in the list, so the index stays in a stable order.
 func discoverSkills(rootSkillsDirPath, cwd string) []Skill {
-	var found []Skill
-	at := map[string]int{}
-	for _, root := range skillDirs(rootSkillsDirPath, cwd) {
+	var skills []Skill
+	found := map[string]struct{}{}
+	dirs := skillDirs(rootSkillsDirPath, cwd)
+	for _, root := range slices.Backward(dirs) {
 		files, _ := filepath.Glob(filepath.Join(root, "*", "SKILL.md"))
-		sort.Strings(files)
+		slices.Sort(files)
 		for _, f := range files {
-			head, err := readHead(f, 8000)
+			contents, err := os.ReadFile(f)
 			if err != nil {
 				continue
 			}
-			meta := frontMatter(head)
+			meta := frontMatter(string(contents))
 			name := meta["name"]
 			if name == "" {
 				name = filepath.Base(filepath.Dir(f))
 			}
-			s := Skill{Name: name, Description: util.Clip(strings.Join(strings.Fields(meta["description"]), " "), 1024),
-				Path: f, ModelInvocation: modelInvocation(meta["disable-model-invocation"])}
-			if i, ok := at[name]; ok {
-				found[i] = s
-			} else {
-				at[name] = len(found)
-				found = append(found, s)
+			if _, ok := found[name]; !ok {
+				skills = append(skills, Skill{Name: name, Description: util.Clip(strings.Join(strings.Fields(meta["description"]), " "), 1024),
+					Path: f, ModelInvocation: modelInvocation(meta["disable-model-invocation"])})
+				found[name] = struct{}{}
 			}
 		}
 	}
-	return found
+	return skills
 }
 
 func modelInvocation(disable string) bool {

@@ -187,7 +187,7 @@ func (a *Agent) ListSessions() ([]string, error) {
 	return util.ListDirectories(a.config.SessionsDirPath())
 }
 
-func (a *Agent) GetWorkflows() ([]Workflow, error) {
+func (a *Agent) GetWorkflows() []Workflow {
 	return discoverWorkflows(a.config.RootWorkflowsDirPath(), a.config.WorkDir)
 }
 
