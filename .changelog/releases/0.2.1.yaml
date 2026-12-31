@@ -1,0 +1,10 @@
+timestamp: 1798731462641
+version: 0.2.1
+changeTypes: 
+  - Fix
+changes: 
+  - type: Fix
+    timestamp: 1798731435326
+    sha: ffff9e5b05b97678e3dcd16d7b4237e85b9faa63
+    shortSha: ffff9e5
+    description: Fix version flag.
